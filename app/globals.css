@@ -1,26 +1,322 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
+  --background: #f5f7f2;
   --foreground: #171717;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-geist-sans, Arial);
+  --font-mono: var(--font-geist-mono, "SFMono-Regular");
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans, Arial), Helvetica, sans-serif;
+}
+
+::selection {
+  background: #34d399;
+  color: #10110f;
+}
+
+button,
+a,
+label,
+select,
+input,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled),
+a[href],
+label {
+  transform-style: preserve-3d;
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+button:not(:disabled):active,
+a[href]:active,
+label:active {
+  box-shadow:
+    inset 0 3px 10px rgba(0, 0, 0, 0.18),
+    0 1px 0 rgba(255, 255, 255, 0.25);
+  transform: translateY(3px) scale(0.985);
+}
+
+.button-sheen {
+  overflow: hidden;
+  position: relative;
+}
+
+.button-sheen::before {
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.34) 42%,
+    rgba(255, 255, 255, 0.12) 52%,
+    transparent 64%
+  );
+  content: "";
+  inset: 0;
+  position: absolute;
+  transform: translateX(-130%);
+  transition: transform 640ms ease;
+}
+
+.button-sheen:hover::before {
+  transform: translateX(130%);
+}
+
+.button-sheen > * {
+  position: relative;
+  z-index: 1;
+}
+
+.studio-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: linear-gradient(to bottom, transparent, black 12%, black 82%, transparent);
+}
+
+.runway-surface {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(52, 211, 153, 0.22), transparent 34%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.06), transparent 36%),
+    linear-gradient(180deg, #171a14 0%, #0f110e 100%);
+}
+
+.runway-surface::after {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 42px 42px;
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+.runway-scan {
+  background:
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      rgba(52, 211, 153, 0.18) 48%,
+      rgba(52, 211, 153, 0.4) 50%,
+      rgba(52, 211, 153, 0.18) 52%,
+      transparent 100%
+    );
+  mix-blend-mode: screen;
+  animation: scan-y 2.8s ease-in-out infinite;
+  z-index: 5;
+}
+
+.sketchfab-stage {
+  background:
+    var(--model-thumbnail),
+    radial-gradient(circle at 50% 22%, rgba(52, 211, 153, 0.22), transparent 28%),
+    radial-gradient(circle at 50% 78%, rgba(255, 255, 255, 0.08), transparent 26%),
+    transparent;
+  background-position: center, center, center, center;
+  background-repeat: no-repeat;
+  background-size: cover, auto, auto, auto;
+}
+
+.sketchfab-stage iframe {
+  background: transparent;
+  display: block;
+}
+
+@keyframes scan-y {
+  0% {
+    transform: translateY(-100%);
+  }
+  50% {
+    transform: translateY(0%);
+  }
+  100% {
+    transform: translateY(100%);
+  }
+}
+
+.floating-mannequin-image {
+  animation: mannequin-float 4.6s ease-in-out infinite;
+  filter: drop-shadow(0 42px 42px rgba(0, 0, 0, 0.38));
+}
+
+.perspective-stage {
+  perspective: 1200px;
+  perspective-origin: 50% 42%;
+}
+
+.mannequin-css {
+  --model-rotation: 0deg;
+  height: min(72vh, 540px);
+  min-height: 440px;
+  min-width: 180px;
+  position: relative;
+  transform: rotateY(var(--model-rotation));
+  transform-style: preserve-3d;
+  width: min(44vw, 230px);
+  will-change: transform;
+}
+
+.mannequin-css.floating-mannequin-image {
+  animation: mannequin-float-rotate 4.8s ease-in-out infinite;
+}
+
+.mannequin-head,
+.mannequin-neck,
+.mannequin-torso,
+.mannequin-arm,
+.mannequin-hip,
+.mannequin-leg {
+  background:
+    radial-gradient(circle at 36% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(210, 220, 222, 0.78) 22%, rgba(127, 143, 147, 0.95) 58%, rgba(68, 82, 87, 1) 100%);
+  box-shadow:
+    inset -18px -24px 34px rgba(22, 32, 36, 0.28),
+    inset 14px 12px 24px rgba(255, 255, 255, 0.42),
+    0 22px 55px rgba(0, 0, 0, 0.28);
+  left: 50%;
+  position: absolute;
+  transform-style: preserve-3d;
+}
+
+.mannequin-head {
+  border-radius: 50% 50% 47% 47%;
+  height: 96px;
+  margin-left: -38px;
+  top: 0;
+  width: 76px;
+}
+
+.mannequin-head.man {
+  height: 92px;
+  margin-left: -41px;
+  width: 82px;
+}
+
+.mannequin-neck {
+  border-radius: 18px;
+  height: 48px;
+  margin-left: -17px;
+  top: 88px;
+  width: 34px;
+}
+
+.mannequin-torso {
+  border-radius: 46% 46% 38% 38%;
+  clip-path: polygon(12% 0, 88% 0, 76% 100%, 24% 100%);
+  height: 210px;
+  margin-left: -75px;
+  top: 122px;
+  width: 150px;
+}
+
+.mannequin-torso.man {
+  clip-path: polygon(4% 0, 96% 0, 72% 100%, 28% 100%);
+  margin-left: -92px;
+  width: 184px;
+}
+
+.mannequin-hip {
+  border-radius: 45%;
+  height: 80px;
+  margin-left: -75px;
+  top: 310px;
+  width: 150px;
+}
+
+.mannequin-hip.man {
+  margin-left: -63px;
+  width: 126px;
+}
+
+.mannequin-arm {
+  border-radius: 28px;
+  height: 220px;
+  top: 138px;
+  width: 42px;
+}
+
+.mannequin-arm.left {
+  margin-left: -128px;
+  transform: rotateZ(8deg) translateZ(-8px);
+}
+
+.mannequin-arm.right {
+  margin-left: 86px;
+  transform: rotateZ(-8deg) translateZ(-8px);
+}
+
+.mannequin-leg {
+  border-radius: 30px 30px 22px 22px;
+  height: 210px;
+  top: 370px;
+  width: 58px;
+}
+
+.mannequin-leg.left {
+  margin-left: -64px;
+  transform: rotateZ(2deg);
+}
+
+.mannequin-leg.right {
+  margin-left: 6px;
+  transform: rotateZ(-2deg);
+}
+
+.mannequin-css::after {
+  background:
+    repeating-linear-gradient(0deg, transparent 0 24px, rgba(55, 70, 76, 0.18) 25px 26px),
+    repeating-linear-gradient(90deg, transparent 0 34px, rgba(55, 70, 76, 0.1) 35px 36px);
+  border-radius: 999px;
+  content: "";
+  inset: 0;
+  opacity: 0.28;
+  pointer-events: none;
+  position: absolute;
+}
+
+@keyframes mannequin-float-rotate {
+  0%,
+  100% {
+    transform: translateY(0) rotateY(var(--model-rotation));
+  }
+  50% {
+    transform: translateY(-10px) rotateY(var(--model-rotation));
+  }
+}
+
+.mannequin-float {
+  animation: mannequin-float 4.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes mannequin-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }

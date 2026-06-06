@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Generated Wardrobe AI 3D Model</title>
+    <script
+      type="module"
+      src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"
+    ></script>
+    <style>
+      body {
+        background: #10130f;
+        color: white;
+        font-family: Arial, Helvetica, sans-serif;
+        margin: 0;
+      }
+
+      header {
+        background: rgba(0, 0, 0, 0.58);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 10px;
+        left: 20px;
+        padding: 12px 14px;
+        position: absolute;
+        top: 18px;
+        z-index: 2;
+      }
+
+      h1 {
+        font-size: 16px;
+        font-weight: 900;
+        margin: 0 0 4px;
+      }
+
+      p {
+        color: rgba(255, 255, 255, 0.74);
+        font-size: 12px;
+        font-weight: 800;
+        margin: 0;
+      }
+
+      model-viewer {
+        background:
+          radial-gradient(circle at 50% 20%, rgba(47, 209, 138, 0.16), transparent 32%),
+          #111;
+        height: 100vh;
+        width: 100vw;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Generated 3D Model</h1>
+      <p>Drag to rotate. Scroll or pinch to zoom.</p>
+    </header>
+    <model-viewer
+      id="viewer"
+      camera-controls
+      auto-rotate
+      exposure="0.85"
+      shadow-intensity="1"
+      src="/public/generated-sneaker.glb"
+    ></model-viewer>
+    <script>
+      const modelUrl = new URLSearchParams(window.location.search).get("model");
+      if (modelUrl) {
+        document.getElementById("viewer").src = modelUrl;
+      }
+    </script>
+  </body>
+</html>

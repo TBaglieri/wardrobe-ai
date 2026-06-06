@@ -1,0 +1,2028 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wardrobe AI Studio Preview</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #121512;
+        --muted: #66706a;
+        --paper: #eef2ee;
+        --panel: #f8faf5;
+        --line: #d9ded6;
+        --green: #2fd18a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        background: var(--paper);
+        color: var(--ink);
+        font-family: Arial, Helvetica, sans-serif;
+        height: 100vh;
+        margin: 0;
+        overflow: hidden;
+      }
+
+      button,
+      label,
+      input,
+      select,
+      textarea {
+        font: inherit;
+      }
+
+      button,
+      .upload,
+      .pill {
+        transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+      }
+
+      button:active,
+      .upload:active,
+      .pill:active {
+        box-shadow: inset 0 4px 14px rgba(0, 0, 0, 0.2);
+        transform: translateY(3px) scale(0.985);
+      }
+
+      .shell {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        height: 100vh;
+        margin: 0 auto;
+        max-width: 1560px;
+        min-height: 0;
+        overflow: hidden;
+        padding: 12px 16px;
+      }
+
+      header {
+        align-items: center;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: space-between;
+        min-height: 66px;
+        padding-bottom: 10px;
+      }
+
+      .brand {
+        align-items: center;
+        display: flex;
+        gap: 12px;
+      }
+
+      .mark {
+        background: #111;
+        border-radius: 10px;
+        color: white;
+        display: grid;
+        font-weight: 900;
+        height: 40px;
+        place-items: center;
+        width: 40px;
+      }
+
+      .eyebrow {
+        color: #66706a;
+        font-size: 11px;
+        font-weight: 900;
+        letter-spacing: 0.22em;
+        margin: 0 0 4px;
+        text-transform: uppercase;
+      }
+
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        font-size: clamp(24px, 2.4vw, 34px);
+        letter-spacing: 0;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .btn {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        color: #151815;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 900;
+        padding: 10px 13px;
+      }
+
+      .btn.dark {
+        background: #111;
+        border-color: #111;
+        color: white;
+      }
+
+      .grid {
+        display: grid;
+        flex: 1;
+        gap: 16px;
+        grid-template-columns: minmax(0, 1fr) 380px;
+        min-height: 0;
+      }
+
+      .stage {
+        background:
+          linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+          radial-gradient(circle at 50% 10%, rgba(47, 209, 138, 0.22), transparent 28%),
+          linear-gradient(180deg, #171a14 0%, #0f110e 100%);
+        background-size: 32px 32px, 32px 32px, auto, auto;
+        border-radius: 14px;
+        min-height: 0;
+        overflow: hidden;
+        position: relative;
+      }
+
+      .stage-top {
+        align-items: center;
+        color: white;
+        display: flex;
+        justify-content: flex-end;
+        left: 22px;
+        position: absolute;
+        right: 22px;
+        top: 14px;
+        z-index: 5;
+      }
+
+      .stage-chip {
+        background: rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 999px;
+        color: rgba(255, 255, 255, 0.84);
+        font-size: 12px;
+        font-weight: 900;
+        padding: 10px 13px;
+      }
+
+      .model-switch {
+        display: flex;
+        gap: 8px;
+      }
+
+      .model-button {
+        background: rgba(17, 17, 17, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 9px;
+        color: white;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 900;
+        padding: 10px 13px;
+      }
+
+      .model-button.active {
+        background: var(--green);
+        border-color: var(--green);
+        color: #10110f;
+      }
+
+      .shadow {
+        background: rgba(0, 0, 0, 0.36);
+        border-radius: 999px;
+        bottom: 74px;
+        filter: blur(28px);
+        height: 42px;
+        left: 50%;
+        position: absolute;
+        transform: translateX(-50%);
+        width: 310px;
+      }
+
+      .perspective {
+        display: grid;
+        height: 100%;
+        min-height: 0;
+        perspective: 1200px;
+        place-items: center;
+      }
+
+      .viewer-frame {
+        --model-thumbnail: url("https://media.sketchfab.com/models/5e9898a1ac2048d89fbcdfdb55f8c6b0/thumbnails/f726fb1b2ab140ec9ae1a7be4654a2f0/758e50c1eea94322bd65dfae358d5ef3.jpeg");
+        background:
+          var(--model-thumbnail),
+          radial-gradient(circle at 50% 24%, rgba(47, 209, 138, 0.18), transparent 28%),
+          transparent;
+        background-position: center;
+        background-repeat: no-repeat;
+        background-size: cover;
+        height: 100%;
+        min-height: 0;
+        position: relative;
+        z-index: 2;
+      }
+
+      .viewer-frame iframe {
+        background: transparent;
+        border: 0;
+        display: block;
+        height: 100%;
+        min-height: 720px;
+        width: 100%;
+      }
+
+      .attribution {
+        background: rgba(17, 17, 17, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 999px;
+        bottom: 22px;
+        color: rgba(255, 255, 255, 0.78);
+        font-size: 12px;
+        font-weight: 900;
+        left: 50%;
+        max-width: min(92%, 760px);
+        padding: 10px 15px;
+        position: absolute;
+        text-align: center;
+        transform: translateX(-50%);
+        z-index: 4;
+      }
+
+      .attribution a {
+        color: #a7f3d0;
+      }
+
+      .status {
+        background: #f2f5ef;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        color: #58625c;
+        display: none;
+        font-size: 13px;
+        font-weight: 800;
+        line-height: 1.45;
+        margin-top: 12px;
+        padding: 12px;
+      }
+
+      .result-image {
+        aspect-ratio: 2 / 3;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        display: none;
+        margin-top: 12px;
+        object-fit: cover;
+        width: 100%;
+      }
+
+      .result-model {
+        background: #111;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        display: none;
+        height: 380px;
+        margin-top: 12px;
+        overflow: hidden;
+        width: 100%;
+      }
+
+      .result-model model-viewer {
+        height: 100%;
+        width: 100%;
+      }
+
+      .mannequin {
+        --rotation: 0deg;
+        animation: float 4.8s ease-in-out infinite;
+        cursor: grab;
+        filter: drop-shadow(0 42px 42px rgba(0, 0, 0, 0.38));
+        height: 540px;
+        position: relative;
+        transform-style: preserve-3d;
+        width: 230px;
+      }
+
+      .part {
+        background:
+          radial-gradient(circle at 36% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(210, 220, 222, 0.78) 22%, rgba(127, 143, 147, 0.95) 58%, rgba(68, 82, 87, 1) 100%);
+        box-shadow:
+          inset -18px -24px 34px rgba(22, 32, 36, 0.28),
+          inset 14px 12px 24px rgba(255, 255, 255, 0.42),
+          0 22px 55px rgba(0, 0, 0, 0.28);
+        left: 50%;
+        position: absolute;
+      }
+
+      .head {
+        border-radius: 50% 50% 47% 47%;
+        height: 96px;
+        margin-left: -38px;
+        top: 0;
+        width: 76px;
+      }
+
+      .neck {
+        border-radius: 18px;
+        height: 48px;
+        margin-left: -17px;
+        top: 88px;
+        width: 34px;
+      }
+
+      .torso {
+        border-radius: 46% 46% 38% 38%;
+        clip-path: polygon(12% 0, 88% 0, 76% 100%, 24% 100%);
+        height: 210px;
+        margin-left: -75px;
+        top: 122px;
+        width: 150px;
+      }
+
+      .hip {
+        border-radius: 45%;
+        height: 80px;
+        margin-left: -75px;
+        top: 310px;
+        width: 150px;
+      }
+
+      .arm {
+        border-radius: 28px;
+        height: 220px;
+        top: 138px;
+        width: 42px;
+      }
+
+      .arm.left {
+        margin-left: -128px;
+        transform: rotateZ(8deg);
+      }
+
+      .arm.right {
+        margin-left: 86px;
+        transform: rotateZ(-8deg);
+      }
+
+      .leg {
+        border-radius: 30px 30px 22px 22px;
+        height: 210px;
+        top: 370px;
+        width: 58px;
+      }
+
+      .leg.left {
+        margin-left: -64px;
+        transform: rotateZ(2deg);
+      }
+
+      .leg.right {
+        margin-left: 6px;
+        transform: rotateZ(-2deg);
+      }
+
+      .man .head {
+        height: 92px;
+        margin-left: -41px;
+        width: 82px;
+      }
+
+      .man .torso {
+        clip-path: polygon(4% 0, 96% 0, 72% 100%, 28% 100%);
+        margin-left: -92px;
+        width: 184px;
+      }
+
+      .man .hip {
+        margin-left: -63px;
+        width: 126px;
+      }
+
+      @keyframes float {
+        0%,
+        100% {
+          transform: translateY(0) rotateY(var(--rotation));
+        }
+
+        50% {
+          transform: translateY(-10px) rotateY(var(--rotation));
+        }
+      }
+
+      .drag-note {
+        background: rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 999px;
+        bottom: 22px;
+        color: rgba(255, 255, 255, 0.75);
+        font-size: 12px;
+        font-weight: 900;
+        left: 50%;
+        padding: 10px 15px;
+        position: absolute;
+        transform: translateX(-50%);
+      }
+
+      aside {
+        display: grid;
+        align-content: start;
+        gap: 10px;
+        min-height: 0;
+        overflow-y: auto;
+      }
+
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px;
+      }
+
+      .panel h2 {
+        font-size: 17px;
+        margin-bottom: 8px;
+      }
+
+      .field {
+        display: grid;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .field span {
+        color: #3d443f;
+        font-size: 13px;
+        font-weight: 900;
+      }
+
+      input,
+      select,
+      textarea {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        color: #141714;
+        font-weight: 800;
+        outline: none;
+        padding: 12px;
+        width: 100%;
+      }
+
+      textarea {
+        min-height: 92px;
+        resize: vertical;
+      }
+
+      .upload {
+        align-items: center;
+        background: white;
+        border: 1px dashed #aeb8af;
+        border-radius: 10px;
+        cursor: pointer;
+        display: flex;
+        font-size: 13px;
+        font-weight: 900;
+        gap: 10px;
+        justify-content: center;
+        min-height: 84px;
+        padding: 12px;
+        text-align: center;
+      }
+
+      .upload-card {
+        background: #f2f5ef;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        margin-top: 14px;
+        padding: 12px;
+      }
+
+      .upload-card .upload {
+        background: white;
+        flex-direction: column;
+        min-height: 118px;
+      }
+
+      .upload-icon {
+        background: #111;
+        border-radius: 10px;
+        color: white;
+        display: grid;
+        height: 40px;
+        place-items: center;
+        width: 40px;
+      }
+
+      .upload input {
+        display: none;
+      }
+
+      .categories {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+        overflow-x: auto;
+        padding-bottom: 3px;
+      }
+
+      .closet-grid {
+        display: grid;
+        gap: 8px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top: 12px;
+      }
+
+      .closet-item {
+        background: #f8faf5;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        cursor: pointer;
+        overflow: hidden;
+        padding: 0;
+        text-align: left;
+      }
+
+      .closet-item img {
+        aspect-ratio: 1;
+        display: block;
+        object-fit: cover;
+        width: 100%;
+      }
+
+      .closet-item span {
+        color: #3d443f;
+        display: block;
+        font-size: 12px;
+        font-weight: 900;
+        padding: 8px;
+      }
+
+      .hidden {
+        display: none;
+      }
+
+      .pill {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 900;
+        padding: 10px 14px;
+        white-space: nowrap;
+        text-align: center;
+      }
+
+      .pill.active {
+        background: #111;
+        border-color: #111;
+        color: white;
+      }
+
+      .modal {
+        background: rgba(16, 18, 17, 0.62);
+        display: grid;
+        inset: 0;
+        padding: 18px;
+        place-items: center;
+        position: fixed;
+        z-index: 20;
+      }
+
+      .modal-card {
+        background: #f7f8f3;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 14px;
+        max-width: 580px;
+        padding: 20px;
+        width: 100%;
+      }
+
+      .modal-grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(2, 1fr);
+        margin-top: 16px;
+      }
+
+      .upgrade-benefits,
+      .pricing-grid {
+        display: grid;
+        gap: 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin-top: 16px;
+      }
+
+      .benefit,
+      .price-card {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        font-size: 13px;
+        font-weight: 900;
+        padding: 14px;
+      }
+
+      .price-card strong {
+        display: block;
+        font-size: 28px;
+        margin-top: 8px;
+      }
+
+      .price-card.featured {
+        border: 2px solid var(--green);
+        box-shadow: 0 18px 42px rgba(47, 209, 138, 0.14);
+      }
+
+      .closet-modal-card {
+        display: flex;
+        flex-direction: column;
+        max-height: 94vh;
+        max-width: 1060px;
+      }
+
+      .closet-modal-head {
+        align-items: flex-start;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        gap: 16px;
+        justify-content: space-between;
+        padding-bottom: 14px;
+      }
+
+      .closet-toolbar {
+        align-items: center;
+        display: flex;
+        gap: 12px;
+        justify-content: space-between;
+        margin-top: 14px;
+      }
+
+      .closet-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .closet-search {
+        max-width: 280px;
+      }
+
+      .closet-picker-grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        margin-top: 14px;
+        min-height: 0;
+        overflow-y: auto;
+        padding-right: 4px;
+      }
+
+      .closet-picker-card {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        cursor: pointer;
+        overflow: hidden;
+        padding: 0;
+        text-align: left;
+      }
+
+      .closet-picker-card.selected {
+        border-color: var(--green);
+        box-shadow: 0 0 0 3px rgba(47, 209, 138, 0.18);
+      }
+
+      .closet-picker-card img {
+        aspect-ratio: 1;
+        display: block;
+        object-fit: cover;
+        width: 100%;
+      }
+
+      .closet-picker-card .meta {
+        padding: 10px;
+      }
+
+      .closet-picker-card .select-label {
+        background: #111;
+        border-radius: 8px;
+        color: white;
+        display: block;
+        font-size: 12px;
+        font-weight: 900;
+        margin-top: 10px;
+        padding: 9px;
+        text-align: center;
+      }
+
+      .closet-modal-actions {
+        align-items: center;
+        border-top: 1px solid var(--line);
+        display: flex;
+        gap: 10px;
+        justify-content: space-between;
+        margin-top: 14px;
+        padding-top: 14px;
+      }
+
+      .badge {
+        background: #dffbea;
+        border-radius: 999px;
+        color: #176b45;
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 900;
+        padding: 5px 9px;
+      }
+
+      .google {
+        align-items: center;
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        margin-top: 16px;
+        width: 100%;
+      }
+
+      .g {
+        background: #4285f4;
+        border-radius: 999px;
+        color: white;
+        display: grid;
+        height: 28px;
+        place-items: center;
+        width: 28px;
+      }
+
+      @media (max-width: 980px) {
+        body {
+          height: auto;
+          overflow: auto;
+        }
+
+        .shell {
+          height: auto;
+          min-height: 100vh;
+          overflow: visible;
+        }
+
+        .grid {
+          grid-template-columns: 1fr;
+          overflow: visible;
+        }
+
+        .stage,
+        .perspective,
+        .viewer-frame,
+        .viewer-frame iframe {
+          min-height: 650px;
+        }
+
+        aside {
+          overflow: visible;
+        }
+
+        .closet-picker-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 640px) {
+        .modal-grid,
+        .categories,
+        .upgrade-benefits,
+        .pricing-grid,
+        .closet-picker-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .closet-toolbar,
+        .closet-modal-head,
+        .closet-modal-actions {
+          align-items: stretch;
+          flex-direction: column;
+        }
+
+        .closet-search {
+          max-width: none;
+        }
+
+        .shell {
+          padding: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="modal" id="profileModal">
+      <div class="modal-card">
+        <p class="eyebrow">Profile</p>
+        <h1>Your Wardrobe AI profile</h1>
+        <p style="color: var(--muted); font-size: 13px; font-weight: 800; line-height: 1.5; margin-top: 8px;">
+          Sign in to keep your profile, premium access, and saved wardrobe connected.
+        </p>
+        <div id="authTabs" style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-top:16px; padding:4px; border:1px solid var(--line); border-radius:10px; background:white;">
+          <button class="btn dark" id="signInTab" type="button">Sign in</button>
+          <button class="btn" id="registerTab" type="button">Register</button>
+        </div>
+        <div class="modal-grid">
+          <label class="field">
+            <span>Email</span>
+            <input id="email" placeholder="you@gmail.com" />
+          </label>
+          <label class="field" id="passwordField">
+            <span>Password</span>
+            <input id="password" type="password" placeholder="8+ characters" />
+          </label>
+          <label class="field profile-field">
+            <span>Model</span>
+            <select id="gender">
+              <option>Woman</option>
+              <option>Man</option>
+            </select>
+          </label>
+          <label class="field profile-field">
+            <span>Ethnicity</span>
+            <select id="ethnicity">
+              <option>Black</option>
+              <option>White</option>
+              <option>Asian</option>
+              <option>Hispanic</option>
+              <option>Middle Eastern</option>
+            </select>
+          </label>
+          <label class="field profile-field">
+            <span>Height</span>
+            <input id="height" value="66" />
+          </label>
+          <label class="field profile-field">
+            <span>Weight</span>
+            <input id="weight" value="140" />
+          </label>
+        </div>
+        <button class="btn dark hidden" id="saveProfile" style="margin-top: 16px; width: 100%;" type="button">
+          Enter studio
+        </button>
+        <button class="btn dark" id="enterStudioButton" style="margin-top: 16px; width: 100%;" type="button">
+          Enter studio
+        </button>
+        <button class="btn google" id="googleButton" type="button"><span class="g">G</span> Continue with Google</button>
+        <div id="authHelp" style="display:flex; justify-content:space-between; gap:12px; margin-top:12px;">
+          <button id="forgotPasswordButton" style="background:transparent; border:0; color:#71717a; cursor:pointer; font-size:12px; font-weight:900; padding:0;" type="button">
+            Forgot password?
+          </button>
+          <button id="guestButton" style="background:transparent; border:0; color:#9ca3af; cursor:pointer; font-size:12px; font-weight:900; padding:0;" type="button">
+            Continue as guest
+          </button>
+        </div>
+        <div class="status" id="authStatus"></div>
+        <p style="color: var(--muted); font-size: 12px; font-weight: 800; line-height: 1.45; margin-top: 8px; text-align:center;">
+          Guest mode does not save profile details, closet items, or generation history.
+        </p>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="upgradeModal">
+      <div class="modal-card" style="max-width: 760px;">
+        <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px;">
+          <div>
+            <p class="eyebrow">Build your AI wardrobe</p>
+            <h1 id="upgradeHeadline">Upgrade your AI wardrobe</h1>
+            <p id="upgradeSubtext" style="color: var(--muted); font-size: 13px; font-weight: 800; line-height: 1.5; margin-top: 8px;">
+              Generate more outfits, save your favorite looks, and reuse clothing pieces anytime.
+            </p>
+          </div>
+          <button class="btn" id="closeUpgradeButton" type="button">Maybe later</button>
+        </div>
+        <div class="upgrade-benefits">
+          <div class="benefit">More daily outfit generations</div>
+          <div class="benefit">Save outfits for later</div>
+          <div class="benefit">Build a reusable wardrobe</div>
+          <div class="benefit">Access outfit history and reuse clothing</div>
+        </div>
+        <div class="pricing-grid">
+          <div class="price-card">
+            <p>Weekly</p>
+            <strong>$4.99/week</strong>
+            <p style="color: var(--muted); margin-top: 4px;">Flexible access</p>
+            <button class="btn" id="startWeeklyButton" style="margin-top: 14px; width: 100%;" type="button">Start Weekly</button>
+          </div>
+          <div class="price-card featured">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+              <p>Monthly</p>
+              <span class="badge">Best value</span>
+            </div>
+            <strong>$17.99/month</strong>
+            <p style="color: var(--muted); margin-top: 4px;">Best value</p>
+            <button class="btn dark" id="startMonthlyButton" style="margin-top: 14px; width: 100%;" type="button">Start Monthly</button>
+          </div>
+        </div>
+        <p style="color: var(--muted); font-size: 12px; font-weight: 900; line-height: 1.45; margin-top: 14px; text-align:center;">
+          You can still view today's generated outfit for free.
+        </p>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="closetModal">
+      <div class="modal-card closet-modal-card">
+        <div class="closet-modal-head">
+          <div>
+            <p class="eyebrow">Closet</p>
+            <h1>Your virtual closet</h1>
+            <p style="color: var(--muted); font-size: 13px; font-weight: 800; line-height: 1.5; margin-top: 6px;">
+              Choose saved clothing items to put on the model.
+            </p>
+          </div>
+          <button class="btn" id="closeClosetButton" type="button">Cancel</button>
+        </div>
+        <div class="closet-toolbar">
+          <div class="closet-filters" id="closetFilters">
+            <button class="btn dark" data-filter="All" type="button">All</button>
+            <button class="btn" data-filter="Tops" type="button">Tops</button>
+            <button class="btn" data-filter="Bottoms" type="button">Bottoms</button>
+            <button class="btn" data-filter="Shoes" type="button">Shoes</button>
+            <button class="btn" data-filter="Layers" type="button">Layers</button>
+            <button class="btn" data-filter="Accessories" type="button">Accessories</button>
+          </div>
+          <input class="closet-search" id="closetSearch" placeholder="Search closet..." />
+        </div>
+        <div class="closet-picker-grid" id="closetPickerGrid"></div>
+        <div class="closet-modal-actions">
+          <p id="closetSelectionCount" style="color: var(--muted); font-size: 12px; font-weight: 900;">
+            0 selected. Applying replaces matching outfit categories.
+          </p>
+          <div style="display:flex; gap:8px;">
+            <button class="btn" id="cancelClosetButton" type="button">Cancel</button>
+            <button class="btn dark" id="applyClosetButton" type="button">Apply to model</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <main class="shell">
+      <header>
+        <div class="brand">
+          <div class="mark">W</div>
+          <div>
+            <p class="eyebrow">Wardrobe AI</p>
+            <h1>Try-on studio</h1>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn" id="profileButton" type="button">Profile</button>
+          <button class="btn hidden" id="signOutButton" type="button">Sign out</button>
+          <button class="btn" id="closetButton" type="button">Closet</button>
+          <button class="btn dark" type="button">Generate look</button>
+        </div>
+      </header>
+
+      <section class="grid">
+        <div class="stage">
+          <div class="stage-top">
+            <div class="model-switch">
+              <button class="model-button active" data-model="Woman" type="button">Woman</button>
+              <button class="model-button" data-model="Man" type="button">Man</button>
+            </div>
+          </div>
+          <div
+            class="viewer-frame"
+            id="viewerFrame"
+            style='--model-thumbnail: url("https://media.sketchfab.com/models/5e9898a1ac2048d89fbcdfdb55f8c6b0/thumbnails/f726fb1b2ab140ec9ae1a7be4654a2f0/758e50c1eea94322bd65dfae358d5ef3.jpeg");'
+          >
+            <iframe
+              id="modelFrame"
+              title="Mannequin Female by SketchPunk"
+              src="https://sketchfab.com/models/5e9898a1ac2048d89fbcdfdb55f8c6b0/embed?autospin=0.15&autostart=1&dnt=1&ui_stop=0&ui_theme=dark"
+              allow="autoplay; fullscreen; xr-spatial-tracking"
+              allowfullscreen
+            ></iframe>
+          </div>
+          <div class="attribution" id="modelAttribution">
+            Drag inside the viewer to rotate. Stop and viewer controls are hidden.
+          </div>
+        </div>
+
+        <aside>
+          <div class="panel">
+            <p class="eyebrow">Try-on setup</p>
+            <h2>Build the reference</h2>
+            <div class="categories">
+              <button class="pill active" type="button">Top</button>
+              <button class="pill" type="button">Bottom</button>
+              <button class="pill" type="button">Shoes</button>
+              <button class="pill" type="button">Layer</button>
+              <button class="pill" type="button">Accessories</button>
+            </div>
+            <div class="upload-card">
+              <label class="upload">
+                <span class="upload-icon">↑</span>
+                <span id="uploadLabelText">Upload clothing image</span>
+                <span style="color: var(--muted); font-size: 12px; font-weight: 800; line-height: 1.45;">
+                  Drag and drop or click to upload. Use this item for the current try-on.
+                </span>
+                <input id="clothingUpload" type="file" accept="image/*" />
+              </label>
+              <button class="btn" id="chooseClosetButton" style="margin-top: 10px; width: 100%;" type="button">
+                Choose from closet
+              </button>
+            </div>
+            <label class="field">
+              <span>Clothing notes</span>
+              <textarea id="clothingNotes" placeholder="Describe the item, fit, color, or outfit idea..."></textarea>
+            </label>
+            <button class="btn dark" id="generateTryOn" style="margin-top: 12px; width: 100%;" type="button">Generate virtual try-on preview</button>
+            <button class="btn" id="generate3D" style="margin-top: 10px; width: 100%;" type="button">Generate full-body 3D outfit model</button>
+            <p style="color: var(--muted); font-size: 12px; font-weight: 800; line-height: 1.45; margin-top: 10px;">
+              Virtual try-on creates a rendered wardrobe preview. The 3D outfit model creates a rotatable full-body result.
+            </p>
+            <div style="background:#f2f5ef; border:1px solid var(--line); border-radius:10px; margin-top:10px; padding:10px;">
+              <button class="btn" id="saveToClosetButton" style="width:100%;" type="button">Save to closet</button>
+              <p style="color: var(--muted); font-size: 12px; font-weight: 800; line-height: 1.45; margin-top: 8px;">
+                Saving clothing for future reuse requires premium.
+              </p>
+            </div>
+            <div class="status" id="generationStatus"></div>
+            <img class="result-image" id="generatedImage" alt="Generated virtual try-on wardrobe preview" />
+            <div class="result-model" id="generatedModelShell">
+              <model-viewer
+                id="generatedModel"
+                camera-controls
+                auto-rotate
+                interaction-prompt="none"
+                shadow-intensity="1"
+                exposure="0.9"
+              ></model-viewer>
+            </div>
+          </div>
+
+          <div class="status" id="closetStatus" style="display: block;">
+            Loading your Supabase closet...
+          </div>
+
+          <div class="panel">
+            <p class="eyebrow">Model source</p>
+            <h2 id="modelSourceName">Mannequin Female</h2>
+            <p style="color: var(--muted); font-size: 13px; font-weight: 800; line-height: 1.5;">
+              By <span id="modelSourceAuthor">SketchPunk</span> on Sketchfab.
+              <a id="modelSourceLink" href="https://sketchfab.com/3d-models/mannequin-female-5e9898a1ac2048d89fbcdfdb55f8c6b0" target="_blank" rel="noreferrer">View source</a>.
+            </p>
+          </div>
+
+          <div class="panel">
+            <p class="eyebrow">Stylist</p>
+            <h2>Closet chat</h2>
+            <div class="status" style="display:block;">
+              Premium feature. Upgrade to have AI create outfits from your closet.
+            </div>
+            <textarea id="stylistPrompt" disabled placeholder="I want a summer outfit..." style="margin-top: 12px;"></textarea>
+            <button class="btn dark" id="upgradeStylistButton" style="margin-top: 10px; width: 100%;" type="button">Upgrade to unlock</button>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+      const models = {
+        Woman: {
+          author: "SketchPunk",
+          credit: "CC Attribution",
+          name: "Mannequin Female",
+          source:
+            "https://sketchfab.com/3d-models/mannequin-female-5e9898a1ac2048d89fbcdfdb55f8c6b0",
+          thumbnail:
+            "https://media.sketchfab.com/models/5e9898a1ac2048d89fbcdfdb55f8c6b0/thumbnails/f726fb1b2ab140ec9ae1a7be4654a2f0/758e50c1eea94322bd65dfae358d5ef3.jpeg",
+          uid: "5e9898a1ac2048d89fbcdfdb55f8c6b0",
+        },
+        Man: {
+          author: "POLYTRICITY",
+          credit: "CC Attribution",
+          name: "Changed Body Rigged",
+          source:
+            "https://sketchfab.com/3d-models/changed-body-rigged-3029241c2c11483ca9b4f6964a04c1f6",
+          thumbnail:
+            "https://media.sketchfab.com/models/3029241c2c11483ca9b4f6964a04c1f6/thumbnails/6b519081b14e4bad962fefcf6ae2f11d/8a8d4f0adecf40dcabaedcd8e55589c6.jpeg",
+          uid: "3029241c2c11483ca9b4f6964a04c1f6",
+        },
+      };
+      const supabaseUrl = "https://jwgzidxidbgaafcpwnft.supabase.co";
+      const supabaseKey = "sb_publishable_pJLHfIxbB9862fpsdEZdvw_2xOY9h0E";
+      const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey, {
+        auth: {
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+          persistSession: true,
+        },
+      });
+      const freeGenerationLimit = 1;
+      const modal = document.getElementById("profileModal");
+      const upgradeModal = document.getElementById("upgradeModal");
+      const upgradeHeadline = document.getElementById("upgradeHeadline");
+      const upgradeSubtext = document.getElementById("upgradeSubtext");
+      const closetModal = document.getElementById("closetModal");
+      const closetPickerGrid = document.getElementById("closetPickerGrid");
+      const closetSearch = document.getElementById("closetSearch");
+      const closetSelectionCount = document.getElementById("closetSelectionCount");
+      const emailInput = document.getElementById("email");
+      const passwordInput = document.getElementById("password");
+      const authStatus = document.getElementById("authStatus");
+      const gender = document.getElementById("gender");
+      const heightInput = document.getElementById("height");
+      const weightInput = document.getElementById("weight");
+      const viewerFrame = document.getElementById("viewerFrame");
+      const modelFrame = document.getElementById("modelFrame");
+      const modelAttribution = document.getElementById("modelAttribution");
+      const modelSourceName = document.getElementById("modelSourceName");
+      const modelSourceAuthor = document.getElementById("modelSourceAuthor");
+      const modelSourceLink = document.getElementById("modelSourceLink");
+      const generationStatus = document.getElementById("generationStatus");
+      const generatedImage = document.getElementById("generatedImage");
+      const generatedModel = document.getElementById("generatedModel");
+      const generatedModelShell = document.getElementById("generatedModelShell");
+      const closetStatus = document.getElementById("closetStatus");
+      const outfit = {};
+      let authMode = "signin";
+      let currentUser = null;
+      let isPremium = false;
+      let closetItems = JSON.parse(localStorage.getItem("wardrobe-ai-preview-closet") || "[]");
+      let activeClosetFilter = "All";
+      let selectedClosetIds = [];
+
+      function authHeaders(extra = {}) {
+        return {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${currentUser?.access_token || supabaseKey}`,
+          ...extra,
+        };
+      }
+
+      async function supabaseFetch(path, options = {}) {
+        const response = await fetch(`${supabaseUrl}${path}`, {
+          ...options,
+          headers: authHeaders(options.headers || {}),
+        });
+
+        const text = await response.text();
+        const payload = text ? JSON.parse(text) : null;
+
+        if (!response.ok) {
+          throw new Error(payload?.message || `Supabase returned ${response.status}`);
+        }
+
+        return payload;
+      }
+
+      function mapSavedGender(value) {
+        return value === "Boy" || value === "Man" ? "Man" : "Woman";
+      }
+
+      function keepOneItemPerCategory(items) {
+        const seen = new Set();
+        return items.filter((item) => {
+          if (seen.has(item.category)) return false;
+          seen.add(item.category);
+          return true;
+        });
+      }
+
+      function getLocalDateKey(date = new Date()) {
+        return [
+          date.getFullYear(),
+          String(date.getMonth() + 1).padStart(2, "0"),
+          String(date.getDate()).padStart(2, "0"),
+        ].join("-");
+      }
+
+      function getTomorrowStart() {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        tomorrow.setHours(0, 0, 0, 0);
+        return tomorrow;
+      }
+
+      function getUsageIdentity() {
+        return currentUser?.email || emailInput.value.trim().toLowerCase() || "guest";
+      }
+
+      function getLocalGenerationUsage() {
+        try {
+          return JSON.parse(localStorage.getItem(`wardrobe-ai-generation-usage-${getUsageIdentity()}`) || "{}");
+        } catch (_error) {
+          return {};
+        }
+      }
+
+      async function getNextGenerationTime() {
+        if (isPremium) return null;
+        const today = getLocalDateKey();
+        try {
+          if (currentUser?.id) {
+            const rows = await supabaseFetch(
+              `/rest/v1/generation_events?user_id=eq.${currentUser.id}&generated_at=gte.${today}T00:00:00&generated_at=lt.${getLocalDateKey(getTomorrowStart())}T00:00:00&select=generated_at`
+            );
+            if ((rows || []).length >= freeGenerationLimit) {
+              return getTomorrowStart();
+            }
+          }
+        } catch (_error) {
+        }
+
+        const usage = getLocalGenerationUsage();
+        return usage.date === today && Number(usage.count || 0) >= freeGenerationLimit
+          ? getTomorrowStart()
+          : null;
+      }
+
+      async function saveGenerationTime() {
+        try {
+          if (currentUser?.id) {
+            await supabaseFetch("/rest/v1/generation_events", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                generated_at: new Date().toISOString(),
+                generation_type: "try_on",
+                user_email: currentUser.email,
+                user_id: currentUser.id,
+              }),
+            });
+            return;
+          }
+        } catch (_error) {
+        }
+
+        const usage = getLocalGenerationUsage();
+        localStorage.setItem(
+          `wardrobe-ai-generation-usage-${getUsageIdentity()}`,
+          JSON.stringify({
+            count: usage.date === getLocalDateKey() ? Number(usage.count || 0) + 1 : 1,
+            date: getLocalDateKey(),
+          })
+        );
+      }
+
+      function getUpgradeCopy(reason) {
+        if (reason === "daily_limit") {
+          return {
+            headline: "You've used your free outfit generation for today.",
+            subtext: "Come back tomorrow for another free generation, or upgrade to generate more outfits today.",
+          };
+        }
+        if (reason === "save_outfit") {
+          return {
+            headline: "Upgrade to save this outfit.",
+            subtext: "Save outfits, reuse clothing items, and build your AI wardrobe.",
+          };
+        }
+        if (reason === "wardrobe_history") {
+          return {
+            headline: "Upgrade to unlock your wardrobe.",
+            subtext: "Access saved outfits, clothing history, and reusable wardrobe items.",
+          };
+        }
+        return {
+          headline: "Upgrade your AI wardrobe",
+          subtext: "Generate more outfits, save your favorite looks, and reuse clothing pieces anytime.",
+        };
+      }
+
+      function openUpgradeModal(reason) {
+        const copy = getUpgradeCopy(reason);
+        upgradeHeadline.textContent = copy.headline;
+        upgradeSubtext.textContent = copy.subtext;
+        upgradeModal.classList.remove("hidden");
+        upgradeModal.style.display = "grid";
+      }
+
+      function closeUpgradeModal() {
+        upgradeModal.classList.add("hidden");
+        upgradeModal.style.display = "none";
+      }
+
+      function handleStartWeeklySubscription() {
+        setStatus("Payment checkout not connected yet.");
+      }
+
+      function handleStartMonthlySubscription() {
+        setStatus("Payment checkout not connected yet.");
+      }
+
+      function matchesClosetFilter(item) {
+        const category = String(item.category || "").toLowerCase();
+        if (activeClosetFilter === "All") return true;
+        if (activeClosetFilter === "Tops") return category === "top";
+        if (activeClosetFilter === "Bottoms") return category === "bottom";
+        if (activeClosetFilter === "Shoes") return category === "shoes";
+        if (activeClosetFilter === "Layers") return category === "layer" || category === "outerwear";
+        return category === "accessories" || category === "accessory";
+      }
+
+      function openClosetPicker() {
+        if (!isPremium) {
+          openUpgradeModal("wardrobe_history");
+          closetStatus.textContent = "Wardrobe history and saved clothing reuse are premium features.";
+          return;
+        }
+
+        selectedClosetIds = Object.values(outfit).map((item) => item.id);
+        renderCloset();
+        closetModal.classList.remove("hidden");
+        closetModal.style.display = "grid";
+      }
+
+      function closeClosetPicker() {
+        closetModal.classList.add("hidden");
+        closetModal.style.display = "none";
+      }
+
+      function toggleClosetItemSelection(item) {
+        selectedClosetIds = selectedClosetIds.includes(item.id)
+          ? selectedClosetIds.filter((id) => id !== item.id)
+          : [...selectedClosetIds, item.id];
+        renderCloset();
+      }
+
+      function applySelectedClosetItemsToModel() {
+        const selectedItems = closetItems.filter((item) => selectedClosetIds.includes(item.id));
+        selectedItems.forEach((item) => {
+          outfit[item.category] = item;
+        });
+        setStatus(
+          selectedItems.length
+            ? `Applied ${selectedItems.length} closet item${selectedItems.length === 1 ? "" : "s"} to the model.`
+            : "No closet items selected."
+        );
+        closeClosetPicker();
+      }
+
+      function updateAuthUi() {
+        const connected = Boolean(currentUser);
+        const showProfileFields = connected || authMode === "register";
+        document.getElementById("authTabs").style.display = connected ? "none" : "grid";
+        document.getElementById("passwordField").style.display = connected ? "none" : "grid";
+        document.getElementById("forgotPasswordButton").style.display = connected ? "none" : "block";
+        document.querySelectorAll(".profile-field").forEach((field) => {
+          field.style.display = showProfileFields ? "grid" : "none";
+        });
+        emailInput.disabled = connected;
+        document.getElementById("googleButton").textContent = connected
+          ? `Connected as ${currentUser.email}`
+          : "G Continue with Google";
+        document.getElementById("googleButton").style.display = connected ? "none" : "flex";
+        document.getElementById("profileButton").textContent = currentUser?.email || "Profile";
+        document.getElementById("signOutButton").classList.toggle("hidden", !connected);
+        document.getElementById("saveProfile").classList.add("hidden");
+        document.getElementById("guestButton").classList.toggle("hidden", connected);
+        document.getElementById("enterStudioButton").textContent = connected ? "Enter studio" : "Enter studio";
+        document.getElementById("uploadLabelText").textContent = "Upload clothing image";
+        document.getElementById("stylistPrompt").disabled = !isPremium;
+        if (currentUser?.email) emailInput.value = currentUser.email;
+      }
+
+      function setAuthMode(mode) {
+        authMode = mode;
+        document.getElementById("signInTab").classList.toggle("dark", mode === "signin");
+        document.getElementById("registerTab").classList.toggle("dark", mode === "register");
+        authStatus.style.display = "none";
+        updateAuthUi();
+      }
+
+      function setAuthStatus(message) {
+        authStatus.style.display = "block";
+        authStatus.textContent = message;
+      }
+
+      async function signInWithGoogle() {
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: window.location.origin + window.location.pathname,
+          },
+        });
+        if (error) closetStatus.textContent = `Google sign-in failed: ${error.message}`;
+      }
+
+      async function signInOrRegisterWithEmail() {
+        const email = emailInput.value.trim().toLowerCase();
+        const password = passwordInput.value;
+
+        if (!email) throw new Error("Enter your email first.");
+        if (!password || password.length < 8) throw new Error("Password must be at least 8 characters.");
+
+        if (authMode === "register") {
+          const { data, error } = await supabaseClient.auth.signUp({
+            email,
+            password,
+            options: {
+              data: { app_name: "Wardrobe AI" },
+              emailRedirectTo: window.location.origin + window.location.pathname,
+            },
+          });
+          if (error) throw new Error(error.message);
+          emailInput.value = email;
+          if (data.user && !data.session) {
+            return "Account created. Check your email for the welcome/confirmation message, then sign in.";
+          }
+          return "Welcome to Wardrobe AI. Your account is ready.";
+        }
+
+        const { error } = await supabaseClient.auth.signInWithPassword({
+          email,
+          password,
+        });
+        if (error) throw new Error(error.message);
+        emailInput.value = email;
+        return "Signed in. Review your profile, then enter the studio.";
+      }
+
+      async function sendPasswordReset() {
+        const email = emailInput.value.trim().toLowerCase();
+        if (!email) throw new Error("Enter your email first.");
+        const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin + window.location.pathname,
+        });
+        if (error) throw new Error(error.message);
+        return "Password reset sent. Check your email for the reset link.";
+      }
+
+      async function signOut() {
+        await supabaseClient.auth.signOut();
+        currentUser = null;
+        isPremium = false;
+        closetItems = [];
+        Object.keys(outfit).forEach((key) => delete outfit[key]);
+        saveCloset();
+        renderCloset();
+        updateAuthUi();
+        modal.style.display = "grid";
+        closetStatus.textContent = "Upgrade and connect Google to save clothing to your closet.";
+      }
+
+      async function initAuth() {
+        const { data } = await supabaseClient.auth.getSession();
+        currentUser = data.session
+          ? { ...data.session.user, access_token: data.session.access_token }
+          : null;
+        updateAuthUi();
+        if (currentUser) {
+          modal.style.display = "none";
+          await loadSupabaseProfile();
+          await loadSupabaseCloset();
+        } else {
+          closetStatus.textContent = "Upgrade and connect Google to save clothing to your closet.";
+          renderCloset();
+        }
+
+        supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+          currentUser = session
+            ? { ...session.user, access_token: session.access_token }
+            : null;
+          updateAuthUi();
+          if (currentUser) {
+            modal.style.display = "none";
+            await loadSupabaseProfile();
+            await loadSupabaseCloset();
+          }
+        });
+      }
+
+      async function loadSupabaseProfile() {
+        try {
+          if (!currentUser) return;
+          let rows;
+          try {
+            rows = await supabaseFetch(
+              `/rest/v1/profile?user_id=eq.${currentUser.id}&select=id,user_id,email,gender,ethnicity,height,weight,is_premium,updated_at`
+            );
+          } catch (_error) {
+            rows = await supabaseFetch("/rest/v1/profile?id=eq.1&select=id,gender,height,weight,updated_at");
+          }
+          const profile = rows && rows[0];
+          if (!profile) return;
+          emailInput.value = profile.email || currentUser.email || emailInput.value;
+          isPremium = Boolean(profile.is_premium);
+          gender.value = mapSavedGender(profile.gender);
+          if (profile.ethnicity) document.getElementById("ethnicity").value = profile.ethnicity;
+          heightInput.value = profile.height || heightInput.value;
+          weightInput.value = profile.weight || weightInput.value;
+          setGender(gender.value);
+        } catch (error) {
+          closetStatus.textContent = `Profile could not load: ${error.message}`;
+        }
+      }
+
+      async function saveSupabaseProfile() {
+        if (!currentUser) {
+          throw new Error("Connect Google before saving profile.");
+        }
+
+        try {
+          await supabaseFetch("/rest/v1/profile?on_conflict=user_id", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Prefer: "resolution=merge-duplicates",
+            },
+            body: JSON.stringify({
+              user_id: currentUser.id,
+              email: currentUser.email,
+              ethnicity: document.getElementById("ethnicity").value,
+              gender: gender.value,
+              height: heightInput.value,
+              is_premium: false,
+              weight: weightInput.value,
+              updated_at: new Date().toISOString(),
+            }),
+          });
+          return;
+        } catch (_error) {
+        }
+
+        await supabaseFetch("/rest/v1/profile?on_conflict=id", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Prefer: "resolution=merge-duplicates",
+          },
+          body: JSON.stringify({
+            id: 1,
+            gender: gender.value,
+            height: heightInput.value,
+            weight: weightInput.value,
+            updated_at: new Date().toISOString(),
+          }),
+        });
+      }
+
+      async function loadSupabaseCloset() {
+        if (!currentUser) {
+          closetItems = [];
+          renderCloset();
+          closetStatus.textContent = "Upgrade and connect Google to save clothing to your closet.";
+          return;
+        }
+
+        if (!isPremium) {
+          closetItems = [];
+          renderCloset();
+          closetStatus.textContent = "Closet history is premium. Upgrade to save and reuse clothing items.";
+          return;
+        }
+
+        try {
+          closetStatus.textContent = "Loading your Supabase closet...";
+          let rows;
+          let usedStoragePathFallback = false;
+          try {
+            rows = await supabaseFetch(
+              `/rest/v1/clothing_items?select=id,name,category,image_url,storage_path,created_at,user_id,user_email&or=(user_id.eq.${currentUser.id},user_email.eq.${encodeURIComponent(currentUser.email)})&order=created_at.desc`
+            );
+          } catch (_error) {
+            usedStoragePathFallback = true;
+            rows = await supabaseFetch(
+              "/rest/v1/clothing_items?select=id,name,category,image_url,storage_path,created_at&order=created_at.desc"
+            );
+          }
+          const visibleRows = usedStoragePathFallback
+            ? (rows || []).filter((row) => String(row.storage_path || "").startsWith(`${currentUser.id}/`))
+            : rows || [];
+          closetItems = keepOneItemPerCategory(visibleRows.map((row) => ({
+            category: row.category,
+            id: row.id,
+            imageUrl: row.image_url,
+            name: row.name,
+            storagePath: row.storage_path,
+          })));
+          saveCloset();
+          renderCloset();
+          closetStatus.textContent = `Loaded ${closetItems.length} item${closetItems.length === 1 ? "" : "s"} from Supabase.`;
+        } catch (error) {
+          closetStatus.textContent = `Supabase closet could not load: ${error.message}`;
+          renderCloset();
+        }
+      }
+
+      async function uploadToSupabase(file) {
+        if (!currentUser) throw new Error("Connect Google before saving clothing.");
+        if (!isPremium) throw new Error("Upgrade before saving clothing history.");
+        const extension = file.name.split(".").pop() || "png";
+        const id = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.round(Math.random() * 100000)}`;
+        const storagePath = `${currentUser.id}/${getActiveCategory().toLowerCase()}-${id}.${extension}`;
+        const uploadResponse = await fetch(`${supabaseUrl}/storage/v1/object/clothing/${storagePath}`, {
+          method: "POST",
+          headers: authHeaders({
+            "Content-Type": file.type || "image/png",
+          }),
+          body: file,
+        });
+
+        if (!uploadResponse.ok) {
+          const details = await uploadResponse.text();
+          throw new Error(`Storage upload failed: ${details}`);
+        }
+
+        return {
+          imageUrl: `${supabaseUrl}/storage/v1/object/public/clothing/${storagePath}`,
+          storagePath,
+        };
+      }
+
+      async function insertClothingItem(item) {
+        const existingForCategory = closetItems.find((closetItem) => closetItem.category === item.category);
+        const payload = {
+          category: item.category,
+          image_url: item.imageUrl,
+          name: item.name,
+          storage_path: item.storagePath,
+          user_email: currentUser?.email,
+          user_id: currentUser?.id,
+        };
+        const fallbackPayload = {
+          category: item.category,
+          image_url: item.imageUrl,
+          name: item.name,
+          storage_path: item.storagePath,
+        };
+        const path = existingForCategory
+          ? `/rest/v1/clothing_items?id=eq.${existingForCategory.id}&select=id,name,category,image_url,storage_path,created_at`
+          : "/rest/v1/clothing_items?select=id,name,category,image_url,storage_path,created_at";
+        const method = existingForCategory ? "PATCH" : "POST";
+
+        try {
+          const rows = await supabaseFetch(path, {
+            method,
+            headers: {
+              "Content-Type": "application/json",
+              Prefer: "return=representation",
+            },
+            body: JSON.stringify(payload),
+          });
+          return rows && rows[0] ? rows[0] : null;
+        } catch (_error) {
+        }
+
+        const rows = await supabaseFetch(path, {
+          method,
+          headers: {
+            "Content-Type": "application/json",
+            Prefer: "return=representation",
+          },
+          body: JSON.stringify(fallbackPayload),
+        });
+
+        return rows && rows[0] ? rows[0] : null;
+      }
+
+      function getEmbedUrl(uid) {
+        const params = new URLSearchParams({
+          autospin: "0.15",
+          autostart: "1",
+          dnt: "1",
+          ui_stop: "0",
+          ui_theme: "dark",
+        });
+        return `https://sketchfab.com/models/${uid}/embed?${params.toString()}`;
+      }
+
+      function setStatus(message) {
+        generationStatus.style.display = "block";
+        generationStatus.textContent = message;
+      }
+
+      function fileToDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function getActiveCategory() {
+        return document.querySelector(".pill.active").textContent;
+      }
+
+      function saveCloset() {
+        localStorage.setItem("wardrobe-ai-preview-closet", JSON.stringify(closetItems));
+      }
+
+      function addItemToOutfit(item) {
+        outfit[item.category] = item;
+        setStatus(`Selected ${item.category.toLowerCase()} from closet: ${item.name}`);
+      }
+
+      function renderCloset() {
+        closetPickerGrid.innerHTML = "";
+        closetSelectionCount.textContent = `${selectedClosetIds.length} selected. Applying replaces matching outfit categories.`;
+
+        if (!closetItems.length) {
+          closetPickerGrid.innerHTML =
+            '<div class="status" style="display:block; grid-column: 1 / -1;">Your closet is empty. Save clothing items to reuse them later.</div>';
+          return;
+        }
+
+        const query = closetSearch.value.trim().toLowerCase();
+        const visibleItems = closetItems.filter((item) => {
+          const searchText = `${item.name} ${item.category}`.toLowerCase();
+          return matchesClosetFilter(item) && searchText.includes(query);
+        });
+
+        if (!visibleItems.length) {
+          closetPickerGrid.innerHTML =
+            '<div class="status" style="display:block; grid-column: 1 / -1;">No closet items match this filter.</div>';
+          return;
+        }
+
+        visibleItems.forEach((item) => {
+          const button = document.createElement("button");
+          const selected = selectedClosetIds.includes(item.id);
+          button.className = `closet-picker-card${selected ? " selected" : ""}`;
+          button.type = "button";
+          button.innerHTML = `
+            <img src="${item.imageUrl}" alt="${item.name}">
+            <div class="meta">
+              <p style="font-weight:900;">${item.name}</p>
+              <p style="color: var(--muted); font-size: 11px; font-weight:900; letter-spacing:.14em; margin-top:4px; text-transform:uppercase;">${item.category}</p>
+              <p style="color: var(--muted); font-size: 12px; font-weight:800; line-height:1.4; margin-top:8px;">Saved closet item ready to reuse in this outfit.</p>
+              <span class="select-label">${selected ? "Remove" : "Select"}</span>
+            </div>
+          `;
+          button.addEventListener("click", () => toggleClosetItemSelection(item));
+          closetPickerGrid.appendChild(button);
+        });
+      }
+
+      function setGender(value) {
+        const model = models[value];
+        gender.value = value;
+        document.querySelectorAll(".model-button").forEach((button) => {
+          button.classList.toggle("active", button.dataset.model === value);
+        });
+        modelFrame.title = `${model.name} by ${model.author}`;
+        modelFrame.src = getEmbedUrl(model.uid);
+        viewerFrame.style.setProperty("--model-thumbnail", `url("${model.thumbnail}")`);
+        modelAttribution.textContent = "Drag inside the viewer to rotate. Stop and viewer controls are hidden.";
+        modelSourceName.textContent = model.name;
+        modelSourceAuthor.textContent = model.author;
+        modelSourceLink.href = model.source;
+      }
+
+      document.getElementById("saveProfile").addEventListener("click", async () => {
+        try {
+          await saveSupabaseProfile();
+          closetStatus.textContent = "Profile saved to Supabase.";
+        } catch (error) {
+          closetStatus.textContent = `Profile save failed: ${error.message}`;
+        } finally {
+          modal.style.display = "none";
+          setGender(gender.value);
+        }
+      });
+
+      document.getElementById("signInTab").addEventListener("click", () => setAuthMode("signin"));
+      document.getElementById("registerTab").addEventListener("click", () => setAuthMode("register"));
+      document.getElementById("googleButton").addEventListener("click", signInWithGoogle);
+      document.getElementById("signOutButton").addEventListener("click", signOut);
+      document.getElementById("forgotPasswordButton").addEventListener("click", async () => {
+        try {
+          setAuthStatus(await sendPasswordReset());
+        } catch (error) {
+          setAuthStatus(error.message || "Password reset failed.");
+        }
+      });
+      document.getElementById("enterStudioButton").addEventListener("click", async () => {
+        try {
+          if (!currentUser) {
+            setAuthStatus(await signInOrRegisterWithEmail());
+            return;
+          }
+          await saveSupabaseProfile();
+          closetStatus.textContent = "Profile saved to Supabase.";
+          modal.style.display = "none";
+        } catch (error) {
+          setAuthStatus(error.message || "Could not enter studio.");
+        }
+      });
+      document.getElementById("guestButton").addEventListener("click", () => {
+        modal.style.display = "none";
+        closetStatus.textContent = "Guest mode is temporary. Profiles and closet items will not be saved.";
+        setStatus("Guest mode: connect Google to save anything.");
+      });
+      document.getElementById("upgradeStylistButton").addEventListener("click", () => {
+        openUpgradeModal("reuse_clothing");
+      });
+      document.getElementById("closeUpgradeButton").addEventListener("click", closeUpgradeModal);
+      document.getElementById("startWeeklyButton").addEventListener("click", handleStartWeeklySubscription);
+      document.getElementById("startMonthlyButton").addEventListener("click", handleStartMonthlySubscription);
+      document.getElementById("chooseClosetButton").addEventListener("click", openClosetPicker);
+      document.getElementById("closeClosetButton").addEventListener("click", closeClosetPicker);
+      document.getElementById("cancelClosetButton").addEventListener("click", closeClosetPicker);
+      document.getElementById("applyClosetButton").addEventListener("click", applySelectedClosetItemsToModel);
+      closetSearch.addEventListener("input", renderCloset);
+      document.querySelectorAll("#closetFilters button").forEach((button) => {
+        button.addEventListener("click", () => {
+          activeClosetFilter = button.dataset.filter;
+          document.querySelectorAll("#closetFilters button").forEach((filterButton) => {
+            filterButton.classList.toggle("dark", filterButton === button);
+          });
+          renderCloset();
+        });
+      });
+
+      document.getElementById("profileButton").addEventListener("click", () => {
+        modal.style.display = "grid";
+      });
+
+      document.getElementById("closetButton").addEventListener("click", () => {
+        openClosetPicker();
+      });
+
+      gender.addEventListener("change", () => setGender(gender.value));
+
+      document.querySelectorAll(".model-button").forEach((button) => {
+        button.addEventListener("click", () => setGender(button.dataset.model));
+      });
+
+      document.getElementById("clothingUpload").addEventListener("change", async (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        const activeCategory = getActiveCategory();
+        setStatus(`Adding ${activeCategory.toLowerCase()} reference for this try-on...`);
+        try {
+          const imageUrl = await fileToDataUrl(file);
+          const localItem = {
+            category: activeCategory,
+            id: `${activeCategory}-${Date.now()}`,
+            imageUrl,
+            name: file.name.replace(/\.[^.]+$/, ""),
+          };
+          outfit[activeCategory] = localItem;
+          setStatus(`Added ${activeCategory.toLowerCase()} clothing reference: ${file.name}`);
+        } catch (error) {
+          setStatus(error.message || "Upload failed.");
+        }
+      });
+
+      document.getElementById("saveToClosetButton").addEventListener("click", async () => {
+        const activeCategory = getActiveCategory();
+        const currentItem = outfit[activeCategory];
+        if (!currentItem) {
+          setStatus(`Add a ${activeCategory.toLowerCase()} item before saving.`);
+          return;
+        }
+        if (!currentUser || !isPremium) {
+          openUpgradeModal("save_outfit");
+          closetStatus.textContent = "Saving clothing for future reuse requires premium.";
+          return;
+        }
+        setStatus("Saving to closet...");
+        try {
+          let item = currentItem;
+          const response = await fetch(currentItem.imageUrl);
+          const blob = await response.blob();
+          const file = new File([blob], `${currentItem.name}.png`, { type: blob.type || "image/png" });
+          const uploaded = await uploadToSupabase(file);
+          const inserted = await insertClothingItem({
+            ...currentItem,
+            imageUrl: uploaded.imageUrl,
+            storagePath: uploaded.storagePath,
+          });
+          if (inserted) {
+            item = {
+              category: inserted.category,
+              id: inserted.id,
+              imageUrl: inserted.image_url,
+              name: inserted.name,
+              storagePath: inserted.storage_path,
+            };
+          }
+          closetItems = [item, ...closetItems.filter((closetItem) => closetItem.category !== activeCategory)];
+          saveCloset();
+          renderCloset();
+          closetStatus.textContent = "Saved clothing item to Supabase.";
+          setStatus(`Saved ${activeCategory.toLowerCase()} to closet.`);
+        } catch (error) {
+          closetStatus.textContent = `Save failed: ${error.message}`;
+        }
+      });
+
+      document.getElementById("generateTryOn").addEventListener("click", async () => {
+        const nextGeneration = await getNextGenerationTime();
+        if (nextGeneration) {
+          openUpgradeModal("daily_limit");
+          setStatus(`You've used your free outfit generation for today. Try again after ${nextGeneration.toLocaleString()}, or upgrade to generate more today.`);
+          return;
+        }
+        const button = document.getElementById("generateTryOn");
+        const model = models[gender.value];
+        button.disabled = true;
+        button.textContent = "Generating...";
+        generatedImage.style.display = "none";
+        setStatus("Generating a full-body wardrobe preview with OpenAI...");
+
+        try {
+          const response = await fetch("/api/try-on", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              modelImageUrl: model.thumbnail,
+              outfit,
+              bodyProfile: {
+                clothingNotes: document.getElementById("clothingNotes").value,
+                ethnicity: document.getElementById("ethnicity").value,
+                gender: gender.value,
+                height: heightInput.value,
+                modelSource: `default Sketchfab model: ${model.name}`,
+                weight: weightInput.value,
+              },
+            }),
+          });
+          const payload = await response.json();
+          if (!response.ok || !payload.success || !payload.generatedImageUrl) {
+            throw new Error(payload.message || "OpenAI did not return a generated image.");
+          }
+          generatedImage.src = payload.generatedImageUrl;
+          generatedImage.style.display = "block";
+          await saveGenerationTime();
+          setStatus(payload.message || "Virtual try-on preview generated.");
+        } catch (error) {
+          setStatus(error.message || "Generation failed.");
+        } finally {
+          button.disabled = false;
+          button.textContent = "Generate virtual try-on preview";
+        }
+      });
+
+      document.getElementById("generate3D").addEventListener("click", async () => {
+        const nextGeneration = await getNextGenerationTime();
+        if (nextGeneration) {
+          openUpgradeModal("daily_limit");
+          setStatus(`You've used your free outfit generation for today. Try again after ${nextGeneration.toLocaleString()}, or upgrade to generate more today.`);
+          return;
+        }
+        const button = document.getElementById("generate3D");
+        button.disabled = true;
+        button.textContent = "Building 3D...";
+        generatedModelShell.style.display = "none";
+        setStatus("Generating a rotatable full-body 3D outfit model with Tripo...");
+
+        try {
+          const response = await fetch("/api/generate-3d", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              outfit,
+              bodyProfile: {
+                clothingNotes: document.getElementById("clothingNotes").value,
+                ethnicity: document.getElementById("ethnicity").value,
+                gender: gender.value,
+                height: heightInput.value,
+                weight: weightInput.value,
+              },
+            }),
+          });
+          const payload = await response.json();
+          if (!response.ok || !payload.success) {
+            throw new Error(payload.message || "3D generation did not start.");
+          }
+          if (payload.generatedModelUrl) {
+            generatedModel.src = payload.generatedModelUrl;
+            generatedModelShell.style.display = "block";
+            await saveGenerationTime();
+          }
+          setStatus(payload.message || "Full-body 3D outfit model generated.");
+        } catch (error) {
+          setStatus(error.message || "3D generation failed.");
+        } finally {
+          button.disabled = false;
+          button.textContent = "Generate full-body 3D outfit model";
+        }
+      });
+
+      document.querySelectorAll(".pill").forEach((button) => {
+        button.addEventListener("click", () => {
+          document.querySelectorAll(".pill").forEach((pill) => pill.classList.remove("active"));
+          button.classList.add("active");
+          updateAuthUi();
+        });
+      });
+
+      renderCloset();
+      initAuth();
+    </script>
+  </body>
+</html>
