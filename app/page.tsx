@@ -1712,6 +1712,18 @@ export default function Home() {
     if (activeItems.length !== closetItems.length) {
       setClosetItems(activeItems);
       setClosetMessage("Temporary free closet items expired after the daily reset.");
+      // Drop now-expired items from the current outfit + selection too.
+      const activeIds = new Set(activeItems.map((item) => item.id));
+      setOutfit((current) => {
+        const next: Record<string, OutfitItem> = {};
+        let changed = false;
+        for (const [category, item] of Object.entries(current)) {
+          if (activeIds.has(item.id)) next[category] = item;
+          else changed = true;
+        }
+        return changed ? next : current;
+      });
+      setSelectedClosetItemIds((current) => current.filter((id) => activeIds.has(id)));
     }
   }, [accountEmail, closetItems, userIsPaid]);
 
@@ -2917,6 +2929,18 @@ export default function Home() {
 
   function deleteClosetItem(itemId: string) {
     setClosetItems((current) => current.filter((item) => item.id !== itemId));
+    // A deleted item must also leave the current outfit + selection so it can't
+    // linger as a selected (now-missing) garment.
+    setOutfit((current) => {
+      const next: Record<string, OutfitItem> = {};
+      let changed = false;
+      for (const [category, item] of Object.entries(current)) {
+        if (item.id === itemId) changed = true;
+        else next[category] = item;
+      }
+      return changed ? next : current;
+    });
+    setSelectedClosetItemIds((current) => current.filter((id) => id !== itemId));
   }
 
   function useClosetItem(item: OutfitItem) {
