@@ -46,6 +46,39 @@ export function tripoKeyFingerprint(): string | null {
   return `${key.slice(0, 4)}...${key.slice(-4)} (len ${key.length})`;
 }
 
+/**
+ * Accurate setup hint for a missing/invalid Tripo key — covers BOTH local
+ * (.env.local) and Vercel, and calls out the case-sensitive name. The #1 cause
+ * of a false "missing key" in production is naming the Vercel variable
+ * `Tripo_Secret_Key` instead of `TRIPO_SECRET_KEY` (env names are case-sensitive).
+ * Note: only the SECRET key is required for REST calls; TRIPO_CLIENT_ID is optional.
+ */
+export const TRIPO_KEY_SETUP_HINT =
+  "Set TRIPO_SECRET_KEY (or the legacy alias TRIPO_API_KEY) to your Tripo OpenAPI key (starts with tsk_). " +
+  "Locally: add it to .env.local and restart the dev server. " +
+  "On Vercel: Project → Settings → Environment Variables using the EXACT all-caps name TRIPO_SECRET_KEY (names are case-sensitive), then redeploy.";
+
+/**
+ * Dev-only: log which Tripo env vars are present (never their values). Makes a
+ * name/case mistake obvious — e.g. PRESENT:false when a key "looks set" means the
+ * variable name is wrong.
+ */
+export function logTripoConfigPresence(label = "config presence"): void {
+  if (process.env.NODE_ENV === "production") return;
+  const secret = process.env.TRIPO_SECRET_KEY?.trim() || "";
+  const apiKey = process.env.TRIPO_API_KEY?.trim() || "";
+  const clientId = process.env.TRIPO_CLIENT_ID?.trim() || "";
+  const resolved = secret || apiKey;
+  logTripoDebug(label, {
+    TRIPO_SECRET_KEY_PRESENT: Boolean(secret),
+    TRIPO_API_KEY_PRESENT: Boolean(apiKey),
+    TRIPO_CLIENT_ID_PRESENT: Boolean(clientId),
+    TRIPO_SECRET_SOURCE: secret ? "TRIPO_SECRET_KEY" : apiKey ? "TRIPO_API_KEY" : "missing",
+    TRIPO_SECRET_LOOKS_VALID: resolved.startsWith("tsk_"),
+    TRIPO_CLIENT_ID_PRESENT_AND_VALID: Boolean(clientId) && clientId.startsWith("tcli_"),
+  });
+}
+
 export type TripoResponse<T> = {
   code?: number;
   data?: T;

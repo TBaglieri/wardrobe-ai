@@ -7,6 +7,7 @@ import {
   logTripoDebug,
   TripoApiError,
   tripoKeyFingerprint,
+  TRIPO_KEY_SETUP_HINT,
 } from "@/lib/tripo-client";
 import { createTripo3DTask } from "@/lib/tripo-3d";
 
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
           provider: "tripo",
           needsApiKey: true,
           message:
-            "Tripo 3D generation is not configured. Add TRIPO_SECRET_KEY and TRIPO_CLIENT_ID to .env.local, then restart the dev server.",
+            `Tripo 3D generation is not configured. ${TRIPO_KEY_SETUP_HINT}`,
         },
         { status: 400 }
       );

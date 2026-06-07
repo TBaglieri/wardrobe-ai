@@ -11,7 +11,11 @@ import {
   resolveTripo2DModel,
   type ResolvedTripo2DModel,
 } from "@/lib/tripo-2d-config";
-import { getTripoApiKey } from "@/lib/tripo-client";
+import {
+  getTripoApiKey,
+  logTripoConfigPresence,
+  TRIPO_KEY_SETUP_HINT,
+} from "@/lib/tripo-client";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -347,6 +351,7 @@ function validateTripoConfig() {
   // Standardized key resolution: TRIPO_SECRET_KEY (preferred), TRIPO_API_KEY
   // (legacy alias) — see lib/tripo-client.ts.
   const apiKey = getTripoApiKey();
+  logTripoConfigPresence("2D config check");
   // Explicit, credit-capped model selection (see lib/tripo-2d-config.ts).
   const selected = resolveTripo2DModel();
   const aspectRatio = resolve2DAspectRatio();
@@ -371,9 +376,7 @@ function validateTripoConfig() {
   });
 
   if (!apiKey || apiKey.includes("your_tripo") || apiKey.includes("your_secret")) {
-    throw new Error(
-      "Add TRIPO_SECRET_KEY and TRIPO_CLIENT_ID to .env.local, then restart the dev server."
-    );
+    throw new Error(`Tripo API key not detected. ${TRIPO_KEY_SETUP_HINT}`);
   }
 
   if (!apiKey.startsWith("tsk_")) {

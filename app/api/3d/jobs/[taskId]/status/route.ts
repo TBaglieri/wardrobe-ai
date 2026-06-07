@@ -5,6 +5,7 @@ import {
   getTripoTask,
   hasTripoApiKey,
   logTripoDebug,
+  TRIPO_KEY_SETUP_HINT,
 } from "@/lib/tripo-client";
 import { normalize3DTaskStatus } from "@/lib/tripo-3d";
 
@@ -34,7 +35,7 @@ export async function GET(
         transient: false,
         provider: "tripo",
         message:
-          "Tripo 3D generation is not configured. Add TRIPO_SECRET_KEY and TRIPO_CLIENT_ID to .env.local.",
+          `Tripo 3D generation is not configured. ${TRIPO_KEY_SETUP_HINT}`,
       },
       { status: 400 }
     );
