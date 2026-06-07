@@ -15,7 +15,11 @@ ROOT = Path(__file__).resolve().parent
 ENV_PATH = ROOT / ".env.local"
 CATEGORY_ORDER = ["Top", "Bottom", "Layer", "Shoes", "Accessories"]
 WARDROBE_CATEGORY_ORDER = ["top", "bottom", "outerwear", "shoes", "accessories"]
-TRIPO_BASE_URL = "https://api.tripo3d.ai/v2/openapi"
+MESHY_BASE_URL = "https://api.meshy.ai/openapi/v2"
+MESHY_POLL_INTERVAL_SECONDS = 5
+MESHY_POLL_TIMEOUT_SECONDS = 4 * 60
+MAX_USER_MESHY_INPUT_CHARS = 400
+MAX_MESHY_PROMPT_WORDS = 760
 
 
 def load_env() -> None:
@@ -30,12 +34,28 @@ def load_env() -> None:
         os.environ.setdefault(key, value)
 
 
-def safe_text(value: Any, fallback: str = "Not provided") -> str:
+def safe_text(value: Any, fallback: str = "Not provided", limit: int = 900) -> str:
     if not isinstance(value, str):
         return fallback
 
     value = value.strip()
-    return value[:900] if value else fallback
+    return value[:limit] if value else fallback
+
+
+def trim_user_input_for_meshy(value: Any, max_chars: int = MAX_USER_MESHY_INPUT_CHARS) -> str:
+    if not isinstance(value, str):
+        return ""
+
+    cleaned = " ".join("".join(char if 32 <= ord(char) <= 126 else " " for char in value).split())
+    return cleaned[:max_chars]
+
+
+def validate_meshy_prompt_length(prompt: str) -> str:
+    words = prompt.split()
+    if len(words) <= MAX_MESHY_PROMPT_WORDS:
+        return prompt
+
+    return " ".join(words[:MAX_MESHY_PROMPT_WORDS])
 
 
 def normalize_category(category: Any) -> str:
@@ -241,66 +261,12 @@ Output requirements:
 """.strip()
 
 
-def build_3d_prompt(outfit: dict[str, Any], body_profile: dict[str, Any]) -> str:
-    wardrobe_prompt = build_wardrobe_generation_prompt(outfit, body_profile)
+def get_model_file_type(model_url: str) -> str:
+    clean_url = model_url.split("?", 1)[0].lower()
+    if "." not in clean_url:
+        return "unknown"
 
-    prompt = " ".join(
-        [
-            wardrobe_prompt["prompt"],
-            "Generate as one complete full-body 3D outfit model, not an isolated garment or product asset.",
-            "The clothes must be part of the body presentation: naturally fitted, wrapped around the torso/legs/feet, with believable fabric folds and no floating or pasted-on garments.",
-            "Neutral standing pose, complete head-to-toe body, centered, mobile-friendly geometry, clean topology, PBR texture, no base, no text, no watermark.",
-        ]
-    )
-
-    return prompt[:1800]
-
-
-def tripo_request(
-    path: str,
-    api_key: str,
-    method: str = "GET",
-    payload: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    response = requests.request(
-        method,
-        f"{TRIPO_BASE_URL}{path}",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json=payload,
-        timeout=90,
-    )
-
-    try:
-        data = response.json()
-    except ValueError:
-        data = {"message": response.text[:800]}
-
-    if not response.ok:
-        raise RuntimeError(
-            f"Tripo returned {response.status_code}: {data.get('message', response.reason)}"
-        )
-
-    return data
-
-
-def poll_tripo_task(task_id: str, api_key: str) -> dict[str, Any] | None:
-    for _ in range(30):
-        payload = tripo_request(f"/task/{task_id}", api_key)
-        task = payload.get("data") or {}
-        status = task.get("status")
-
-        if status == "success":
-            return task
-
-        if status in {"failed", "banned", "expired", "cancelled", "unknown"}:
-            raise RuntimeError(f"Tripo task {status}.")
-
-        time.sleep(3)
-
-    return None
+    return clean_url.rsplit(".", 1)[-1]
 
 
 def image_to_file_tuple(image_url: str, name: str, index: int) -> tuple[str, bytes, str]:
@@ -319,6 +285,221 @@ def image_to_file_tuple(image_url: str, name: str, index: int) -> tuple[str, byt
 
     extension = mimetypes.guess_extension(mime_type) or ".jpg"
     return f"{index}-{name}{extension}", response.content, mime_type
+
+
+def build_meshy_prompt(outfit: dict[str, Any], body_profile: dict[str, Any]) -> str:
+    garments = get_selected_garments(outfit)
+    notes = trim_user_input_for_meshy(body_profile.get("clothingNotes"))
+
+    if garments:
+        outfit_text = "; ".join(
+            f"{safe_text(item.get('category'), 'item').lower()}: {safe_text(item.get('name'), 'wardrobe item')[:70]}, preserve its visible color and fabric/material details"
+            for item in garments[:5]
+        )
+        if notes:
+            outfit_text = f"{outfit_text}; styling notes: {notes}"
+    else:
+        outfit_text = notes or "cream soft cotton t-shirt, medium blue denim jeans, white leather sneakers"
+
+    preferences = [
+        f"gender/presentation: {safe_text(body_profile.get('gender'), '', 40)}"
+        if safe_text(body_profile.get("gender"), "", 40)
+        else "",
+        f"ethnicity/appearance preference: {safe_text(body_profile.get('ethnicity'), '', 60)}"
+        if safe_text(body_profile.get("ethnicity"), "", 60)
+        else "",
+        f"height: {safe_text(body_profile.get('height'), '', 40)}"
+        if safe_text(body_profile.get("height"), "", 40)
+        else "",
+        f"weight/proportion reference: {safe_text(body_profile.get('weight'), '', 40)}"
+        if safe_text(body_profile.get("weight"), "", 40)
+        else "",
+        f"body type/build: {trim_user_input_for_meshy(body_profile.get('bodyType'), 80)}"
+        if trim_user_input_for_meshy(body_profile.get("bodyType"), 80)
+        else "",
+        f"hair: {trim_user_input_for_meshy(body_profile.get('hair'), 80)}"
+        if trim_user_input_for_meshy(body_profile.get("hair"), 80)
+        else "",
+        f"skin tone: {trim_user_input_for_meshy(body_profile.get('skinTone'), 80)}"
+        if trim_user_input_for_meshy(body_profile.get("skinTone"), 80)
+        else "",
+        f"general style/aesthetic: {trim_user_input_for_meshy(body_profile.get('styleAesthetic'), 120)}"
+        if trim_user_input_for_meshy(body_profile.get("styleAesthetic"), 120)
+        else "",
+    ]
+    model_preferences = "; ".join(item for item in preferences if item)
+    if not model_preferences:
+        model_preferences = "adult fashion model, average height, average build, neutral appearance"
+
+    prompt = (
+        f"Create a full-body full-color textured 3D fashion model wearing: {outfit_text}. "
+        f"Model preferences: {model_preferences}. "
+        "The clothing must have realistic colors and materials: visible fabric texture, natural folds, clean realistic shading, PBR-style materials, soft cotton shirt texture, blue denim texture when jeans are used, and white leather sneaker material when sneakers are used. "
+        "Use natural skin tone and hair color/texture detail when possible. Make a colored outfit, not gray clay. "
+        "Do not create a gray clay sculpt, monochrome statue, untextured mannequin, plastic mannequin, blank material model, or missing textures. "
+        "Neutral standing A-pose, centered, head-to-toe visible, realistic proportions, clean topology, web-ready GLB style."
+    )
+
+    cleaned_prompt = " ".join("".join(char if 32 <= ord(char) <= 126 else " " for char in prompt).split())
+    final_prompt = validate_meshy_prompt_length(cleaned_prompt)
+    print(
+        "[Meshy] prompt built",
+        json.dumps({"wordCount": len(final_prompt.split()), "userNotesChars": len(notes)}),
+    )
+    return final_prompt
+
+
+def get_meshy_texture_image_url(outfit: dict[str, Any]) -> str:
+    for item in get_selected_garments(outfit):
+        image_url = item.get("imageUrl") or ""
+        if not isinstance(image_url, str):
+            continue
+        if image_url.lower().startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/jpg;base64,")):
+            return image_url
+        if image_url.lower().startswith(("http://", "https://")) and image_url.lower().split("?", 1)[0].endswith((".png", ".jpg", ".jpeg")):
+            return image_url
+
+    return ""
+
+
+def meshy_request(path: str, api_key: str, method: str = "GET", payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    url = f"{MESHY_BASE_URL}{path}"
+    print(
+        "[Meshy] request",
+        json.dumps({"method": method, "url": url, "payload": payload}, default=str)[:4000],
+    )
+    response = requests.request(
+        method,
+        url,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json=payload,
+        timeout=120,
+    )
+
+    try:
+        data = response.json()
+    except ValueError:
+        data = {"message": response.text[:800]}
+
+    print(
+        "[Meshy] response",
+        json.dumps({"status": response.status_code, "body": data}, default=str)[:4000],
+    )
+
+    if not response.ok:
+        detail = data.get("message") or data.get("error") or json.dumps(data)
+        raise RuntimeError(f"Meshy returned {response.status_code}: {detail}")
+
+    return data
+
+
+def create_meshy_task(api_key: str, payload: dict[str, Any]) -> str:
+    response = meshy_request("/text-to-3d", api_key, "POST", payload)
+    task_id = response.get("result")
+    if not task_id:
+        raise RuntimeError(response.get("message") or "Meshy did not return a task id.")
+
+    print("[Meshy] task created", json.dumps({"taskId": task_id, "mode": payload.get("mode")}))
+    return task_id
+
+
+def get_meshy_task(api_key: str, task_id: str) -> dict[str, Any]:
+    task = meshy_request(f"/text-to-3d/{task_id}", api_key)
+    print(
+        "[Meshy] task status",
+        json.dumps(
+            {
+                "taskId": task_id,
+                "status": task.get("status"),
+                "progress": task.get("progress"),
+                "modelFormats": list((task.get("model_urls") or {}).keys()),
+                "error": (task.get("task_error") or {}).get("message"),
+            },
+            default=str,
+        )[:4000],
+    )
+    return task
+
+
+def poll_meshy_task(api_key: str, task_id: str, label: str) -> dict[str, Any]:
+    started_at = time.time()
+    terminal_failures = {"FAILED", "CANCELED", "EXPIRED"}
+
+    while time.time() - started_at < MESHY_POLL_TIMEOUT_SECONDS:
+        task = get_meshy_task(api_key, task_id)
+        status = task.get("status")
+
+        if status == "SUCCEEDED":
+            return task
+
+        if status in terminal_failures:
+            raise RuntimeError((task.get("task_error") or {}).get("message") or f"Meshy {label} task {status}.")
+
+        time.sleep(MESHY_POLL_INTERVAL_SECONDS)
+
+    raise RuntimeError("3D generation is taking longer than expected. Please try again.")
+
+
+def get_meshy_model_url(task: dict[str, Any]) -> str:
+    model_urls = task.get("model_urls") or {}
+    return model_urls.get("glb") or model_urls.get("gltf") or model_urls.get("fbx") or ""
+
+
+def generate_meshy_model(api_key: str, outfit: dict[str, Any], body_profile: dict[str, Any]) -> dict[str, Any]:
+    prompt = build_meshy_prompt(outfit, body_profile)
+    preview_payload = {
+        "mode": "preview",
+        "prompt": prompt,
+        "ai_model": "latest",
+        "model_type": "standard",
+        "topology": "triangle",
+        "target_polycount": 30000,
+        "pose_mode": "a-pose",
+        "target_formats": ["glb"],
+        "auto_size": True,
+        "origin_at": "bottom",
+    }
+    preview_task_id = create_meshy_task(api_key, preview_payload)
+    preview_task = poll_meshy_task(api_key, preview_task_id, "preview")
+
+    refine_payload: dict[str, Any] = {
+        "mode": "refine",
+        "preview_task_id": preview_task.get("id") or preview_task_id,
+        "ai_model": "latest",
+        "enable_pbr": True,
+        "target_formats": ["glb"],
+        "auto_size": True,
+        "origin_at": "bottom",
+    }
+    texture_image_url = get_meshy_texture_image_url(outfit)
+    if texture_image_url:
+        refine_payload["texture_image_url"] = texture_image_url
+    else:
+        refine_payload["texture_prompt"] = prompt
+
+    refine_task_id = create_meshy_task(api_key, refine_payload)
+    refine_task = poll_meshy_task(api_key, refine_task_id, "refine")
+    model_url = get_meshy_model_url(refine_task)
+    if not model_url:
+        raise RuntimeError("Meshy finished but did not return a viewer-ready model URL.")
+
+    return {
+        "provider": "meshy",
+        "previewTaskId": preview_task_id,
+        "taskId": refine_task.get("id") or refine_task_id,
+        "modelUrl": model_url,
+        "format": get_model_file_type(model_url),
+        "promptUsed": prompt,
+        "metadata": {
+            "previewProgress": preview_task.get("progress"),
+            "refineProgress": refine_task.get("progress"),
+            "thumbnailUrl": refine_task.get("thumbnail_url") or preview_task.get("thumbnail_url"),
+            "consumedCredits": refine_task.get("consumed_credits"),
+        },
+    }
 
 
 class PreviewHandler(SimpleHTTPRequestHandler):
@@ -451,13 +632,14 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         )
 
     def handle_generate_3d(self) -> None:
-        api_key = os.environ.get("TRIPO_API_KEY")
-        if not api_key or "your_tripo" in api_key:
+        api_key = os.environ.get("MESHY_API_KEY")
+        if not api_key or "your_meshy" in api_key:
             self.send_json(
                 {
                     "success": False,
+                    "provider": "meshy",
                     "needsApiKey": True,
-                    "message": "Add TRIPO_API_KEY to .env.local, then restart this preview server to enable 3D model generation.",
+                    "message": "Add MESHY_API_KEY to .env.local, then restart this preview server to enable Meshy 3D model generation.",
                 },
                 400,
             )
@@ -466,55 +648,20 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         content_length = int(self.headers.get("Content-Length", "0"))
         payload = json.loads(self.rfile.read(content_length) or b"{}")
         outfit = payload.get("outfit") or {}
-        garments = get_selected_garments(outfit)
-
-        model_version = os.environ.get("TRIPO_MODEL_VERSION", "v3.0-20250812")
-        create_response = tripo_request(
-            "/task",
-            api_key,
-            "POST",
-            {
-                "type": "text_to_model",
-                "prompt": build_3d_prompt(outfit, payload.get("bodyProfile") or {}),
-                "model_version": model_version,
-                "texture": True,
-                "texture_quality": "standard",
-                "pbr": True,
-                "smart_low_poly": True,
-                "face_limit": 45000,
-                "auto_size": True,
-            },
-        )
-        task_id = (create_response.get("data") or {}).get("task_id")
-        if not task_id:
-            raise RuntimeError(create_response.get("message") or "Tripo did not return a task id.")
-
-        task = poll_tripo_task(task_id, api_key)
-        if not task:
-            self.send_json(
-                {
-                    "success": True,
-                    "status": "running",
-                    "taskId": task_id,
-                    "message": "3D model generation started. It is still processing, so try again in a moment.",
-                }
-            )
-            return
-
-        output = task.get("output") or {}
-        model_url = output.get("pbr_model") or output.get("model") or output.get("base_model")
-        if not model_url:
-            raise RuntimeError("Tripo finished but did not return a model URL.")
+        result = generate_meshy_model(api_key, outfit, payload.get("bodyProfile") or {})
 
         self.send_json(
             {
                 "success": True,
-                "status": task.get("status"),
-                "taskId": task_id,
-                "generatedModelUrl": model_url,
-                "previewImageUrl": output.get("rendered_image"),
-                "consumedCredit": task.get("consumed_credit"),
-                "message": f"Full-body 3D outfit model generated with {len(garments) or 'default'} wardrobe item{'s' if len(garments) != 1 else ''}. You can rotate and inspect it below.",
+                "provider": "meshy",
+                "taskId": result["taskId"],
+                "previewTaskId": result["previewTaskId"],
+                "modelUrl": result["modelUrl"],
+                "generatedModelUrl": result["modelUrl"],
+                "format": result["format"],
+                "promptUsed": result["promptUsed"],
+                "metadata": result["metadata"],
+                "message": "3D model ready. Loading 3D model into viewer...",
             }
         )
 

@@ -320,3 +320,18 @@ label:active {
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
+
+@keyframes center-toast-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.center-toast {
+  animation: center-toast-in 160ms ease-out;
+}

@@ -1,12 +1,69 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { useEffect, useState } from "react";
-import { Bot, LogIn, Sparkles, UploadCloud, WandSparkles } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Bot,
+  Box,
+  Download,
+  LogIn,
+  LogOut,
+  Share2,
+  Sparkles,
+  Settings,
+  Trash2,
+  UploadCloud,
+  WandSparkles,
+} from "lucide-react";
+import { CenterToast, EMPTY_TOAST, type ToastState, type ToastType } from "@/app/components/CenterToast";
+import {
+  type BillingInterval,
+  isDevProToggleAvailable,
+  readDevProOverride,
+  startCheckoutPlaceholder,
+  writeDevProOverride,
+} from "@/lib/billing";
 import type { User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import {
+  canGenerate2D,
+  canGenerate3D,
+  canUploadClothing,
+  expireFreeTemporaryClosetItems,
+  getCategoryUploadCount,
+  getClosetStorageUsed,
+  getNextFreeResetTime,
+  getPlanUsageSnapshot,
+  isPaidUser,
+  planLimits,
+  record2DGeneration,
+  record3DGeneration,
+  recordClothingUpload,
+} from "@/lib/plan-limits";
+import {
+  deleteJobAsset,
+  getClosetItems,
+  getCurrentOutfit,
+  getJobAsset,
+  getSavedLooks,
+  migrateLegacyLocalStorage,
+  saveClosetItems,
+  saveCurrentOutfit,
+  saveJobAsset,
+  saveLooks,
+} from "@/lib/wardrobe-store";
+import {
+  MAX_PERSISTED_JOBS,
+  isInlineBinaryUrl,
+  persistableUrl,
+  safeGetJobs,
+  safeSetJobs,
+} from "@/lib/job-storage";
+import { buildSharePath, type ShareKind } from "@/lib/share-link";
+import { PlanUsageCard } from "@/app/components/PlanCards";
 
 type Profile = {
+  name: string;
   email: string;
   gender: "Woman" | "Man";
   ethnicity: "Black" | "White" | "Asian" | "Hispanic" | "Middle Eastern";
@@ -23,10 +80,39 @@ const ethnicities: Profile["ethnicity"][] = [
 ];
 
 const clothingCategories = ["Top", "Bottom", "Shoes", "Layer", "Accessories"] as const;
+type ClothingCategory = (typeof clothingCategories)[number];
 const outfitCreatorIsPaywalled = true;
-const freeGenerationLimit = 1;
+const freeGenerationLimit = planLimits.free2DGenerationsPerDay;
+const freeUploadLimitPerCategory = planLimits.freeUploadsPerCategory;
+const meshyUserInputLimit = 400;
+const maxClothingUploadBytes = planLimits.maxUploadBytes;
+const closetStorageLimitBytes = planLimits.closetStorageBytes;
+const quick2DProvider = "tripo";
+const threeDProvider = "tripo";
+
+type AppPage = "studio2d" | "studio3d" | "closet" | "settings";
+type ClosetPageFilter = "All" | ClothingCategory;
+
+type ModelPreferences = {
+  age: string;
+  bodyType: string;
+  hairColor: string;
+  hairStyle: string;
+  skinTone: string;
+  styleAesthetic: string;
+};
+
+const defaultModelPreferences: ModelPreferences = {
+  age: "",
+  bodyType: "",
+  hairColor: "",
+  hairStyle: "",
+  skinTone: "",
+  styleAesthetic: "",
+};
 
 const defaultProfile: Profile = {
+  name: "",
   email: "",
   gender: "Woman",
   ethnicity: "Black",
@@ -73,8 +159,106 @@ type OutfitItem = {
   category: string;
   imageUrl: string;
   createdAt?: string;
+  expiresAt?: string;
+  fileSize?: number;
   storagePath?: string;
+  temporary?: boolean;
 };
+
+type Generated2DLook = {
+  createdAt: string;
+  id: string;
+  imageUrl: string;
+  mode?: string;
+  notes: string;
+  outfit: Record<string, OutfitItem>;
+  provider?: string;
+};
+
+type ThreeDJob = {
+  createdAt: string;
+  completedAt?: string;
+  error?: string;
+  inputImageUrl?: string;
+  id: string;
+  message: string;
+  modelUrl?: string;
+  prompt?: string;
+  provider: "meshy" | "tripo" | "openai" | "other";
+  sourceImageUrl?: string;
+  status: "queued" | "generating" | "texturing" | "completed" | "failed";
+};
+
+type GenerationJob = {
+  completedAt?: string;
+  createdAt: string;
+  error?: string;
+  id: string;
+  inputImageUrl?: string;
+  outfitItems: Record<string, OutfitItem>;
+  prompt: string;
+  provider: "meshy" | "tripo" | "openai" | "other";
+  resultImageUrl?: string;
+  resultModelUrl?: string;
+  status: "queued" | "generating" | "texturing" | "completed" | "failed";
+  type: "2d" | "3d";
+};
+
+/**
+ * Strip inline base64 image data from outfit items before persisting a job.
+ * Keeps small metadata (id/name/category/…) and real (http) URLs; drops the
+ * heavy `data:` image so the job log stays tiny. The full images live in
+ * IndexedDB (closet items + saved looks), not in the job history.
+ */
+function stripOutfitImages(
+  outfit: Record<string, OutfitItem>
+): Record<string, OutfitItem> {
+  return Object.fromEntries(
+    Object.entries(outfit || {}).map(([slot, item]) => [
+      slot,
+      { ...item, imageUrl: persistableUrl(item.imageUrl) ?? "" },
+    ])
+  );
+}
+
+/** Lightweight, quota-safe shape of a generation job for localStorage. */
+function toPersistedGenerationJob(job: GenerationJob): GenerationJob {
+  return {
+    completedAt: job.completedAt,
+    createdAt: job.createdAt,
+    error: job.error,
+    id: job.id,
+    inputImageUrl: persistableUrl(job.inputImageUrl),
+    outfitItems: stripOutfitImages(job.outfitItems),
+    prompt: job.prompt,
+    provider: job.provider,
+    resultImageUrl: persistableUrl(job.resultImageUrl),
+    resultModelUrl: persistableUrl(job.resultModelUrl),
+    status: job.status,
+    type: job.type,
+  };
+}
+
+/**
+ * Lightweight shape of a 3D job for localStorage. Inline image thumbnails are
+ * dropped here (persisted separately in IndexedDB) so only metadata + real
+ * asset URLs (the provider model URL) remain.
+ */
+function toPersistedThreeDJob(job: ThreeDJob): ThreeDJob {
+  return {
+    completedAt: job.completedAt,
+    createdAt: job.createdAt,
+    error: job.error,
+    id: job.id,
+    inputImageUrl: persistableUrl(job.inputImageUrl),
+    message: job.message,
+    modelUrl: persistableUrl(job.modelUrl),
+    prompt: job.prompt,
+    provider: job.provider,
+    sourceImageUrl: persistableUrl(job.sourceImageUrl),
+    status: job.status,
+  };
+}
 
 type ClosetRow = {
   id?: string;
@@ -100,9 +284,16 @@ type ProfileRow = {
 };
 
 type UpgradeReason =
+  | "2d_daily_limit"
+  | "3d_daily_limit"
+  | "3d_pro_required"
+  | "3d_weekly_limit"
+  | "category_upload_limit"
+  | "closet_storage"
   | "daily_limit"
   | "reuse_clothing"
   | "save_outfit"
+  | "upload_limit"
   | "wardrobe_history";
 
 function mapSavedGender(gender?: string): Profile["gender"] {
@@ -122,13 +313,7 @@ function mapClosetRow(row: ClosetRow): OutfitItem {
 }
 
 function keepOneItemPerCategory(items: OutfitItem[]) {
-  const seen = new Set<string>();
-
-  return items.filter((item) => {
-    if (seen.has(item.category)) return false;
-    seen.add(item.category);
-    return true;
-  });
+  return items;
 }
 
 function getSketchfabEmbedUrl(uid: string) {
@@ -235,6 +420,68 @@ function getLocalGenerationUsage(email: string) {
   }
 }
 
+function getFreeUploadUsage(email: string) {
+  try {
+    const key = `wardrobe-ai-free-upload-${email || "guest"}`;
+    const parsed = JSON.parse(window.localStorage.getItem(key) || "{}") as {
+      categories?: Record<string, boolean | number>;
+      date?: string;
+    };
+
+    if (parsed.date !== getLocalDateKey()) {
+      return { categories: {}, date: getLocalDateKey() };
+    }
+
+    return {
+      categories: Object.fromEntries(
+        Object.entries(parsed.categories || {}).map(([key, value]) => [
+          key,
+          value === true ? 1 : Number(value || 0),
+        ])
+      ),
+      date: parsed.date || getLocalDateKey(),
+    };
+  } catch {
+    return { categories: {}, date: getLocalDateKey() };
+  }
+}
+
+function getCategoryUploadKey(category: ClothingCategory) {
+  return category.toLowerCase();
+}
+
+function hasFreeUploadBeenUsedForCategory(email: string, category: ClothingCategory) {
+  const usage = getFreeUploadUsage(email);
+  return Number(usage.categories[getCategoryUploadKey(category)] || 0) >= freeUploadLimitPerCategory;
+}
+
+function recordFreeUploadUsed(email: string, category: ClothingCategory) {
+  const usage = getFreeUploadUsage(email);
+  const categoryKey = getCategoryUploadKey(category);
+  const currentCount = Number(usage.categories[categoryKey] || 0);
+
+  window.localStorage.setItem(
+    `wardrobe-ai-free-upload-${email || "guest"}`,
+    JSON.stringify({
+      categories: { ...usage.categories, [categoryKey]: currentCount + 1 },
+      date: getLocalDateKey(),
+      usedAt: new Date().toISOString(),
+    })
+  );
+}
+
+function formatBytes(bytes = 0) {
+  if (bytes >= 1024 * 1024) return `${Math.round(bytes / 1024 / 1024)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
+
+function isTemporaryClosetItemVisible(item: OutfitItem) {
+  if (!item.temporary) return true;
+  if (!item.expiresAt) return false;
+  return new Date(item.expiresAt).getTime() > Date.now();
+}
+
 function ProfileModal({
   authUser,
   onEmailAuth,
@@ -258,6 +505,7 @@ function ProfileModal({
 }) {
   const [authMode, setAuthMode] = useState<"signin" | "register">("signin");
   const [authMessage, setAuthMessage] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [password, setPassword] = useState("");
   const [isAuthWorking, setIsAuthWorking] = useState(false);
   const showProfileFields = Boolean(authUser || authMode === "register");
@@ -267,6 +515,11 @@ function ProfileModal({
 
     if (authUser) {
       onClose();
+      return;
+    }
+
+    if (authMode === "register" && password !== confirmPassword) {
+      setAuthMessage("Passwords must match.");
       return;
     }
 
@@ -306,7 +559,7 @@ function ProfileModal({
               Your Wardrobe AI profile
             </h1>
             <p className="mt-2 text-sm font-bold leading-6 text-zinc-500">
-              Sign in to keep your profile, premium access, and saved wardrobe connected.
+              Save your preferences, clothing, and generated looks.
             </p>
           </div>
           <div className="grid h-11 w-11 place-items-center rounded-lg bg-zinc-950 text-white">
@@ -331,6 +584,17 @@ function ProfileModal({
         )}
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          {authMode === "register" && (
+            <label>
+              <span className="text-sm font-black text-zinc-700">Name</span>
+              <input
+                value={profile.name}
+                onChange={(event) => setProfile({ ...profile, name: event.target.value })}
+                className="mt-2 w-full rounded-md border border-zinc-200 bg-white px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
+                placeholder="Your name"
+              />
+            </label>
+          )}
           <label>
             <span className="text-sm font-black text-zinc-700">Email</span>
             <input
@@ -349,6 +613,18 @@ function ProfileModal({
                 onChange={(event) => setPassword(event.target.value)}
                 className="mt-2 w-full rounded-md border border-zinc-200 bg-white px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
                 placeholder="8+ characters"
+                type="password"
+              />
+            </label>
+          )}
+          {!authUser && authMode === "register" && (
+            <label>
+              <span className="text-sm font-black text-zinc-700">Confirm password</span>
+              <input
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                className="mt-2 w-full rounded-md border border-zinc-200 bg-white px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
+                placeholder="Confirm password"
                 type="password"
               />
             </label>
@@ -449,6 +725,12 @@ function ProfileModal({
           </div>
         )}
 
+        {!authUser && (
+          <p className="mt-3 text-center text-xs font-bold text-zinc-500">
+            Guest mode has limited storage and resets temporary closet items.
+          </p>
+        )}
+
         <button
           onClick={handleEnterStudio}
           disabled={isAuthWorking}
@@ -462,25 +744,56 @@ function ProfileModal({
 }
 
 function getUpgradeCopy(reason: UpgradeReason | null) {
-  if (reason === "daily_limit") {
+  if (reason === "daily_limit" || reason === "2d_daily_limit") {
     return {
-      headline: "You've used your free outfit generation for today.",
+      headline: "You've used today's free 2D looks",
       subtext:
-        "Come back tomorrow for another free generation, or upgrade to generate more outfits today.",
+        "Free users get 3 2D model generations per day. Upgrade to keep creating looks today.",
+    };
+  }
+
+  if (reason === "3d_weekly_limit" || reason === "3d_pro_required") {
+    return {
+      headline: "Upgrade for more 3D models",
+      subtext:
+        "Free users get 1 3D model generation per week. Upgrade to generate more 3D outfits.",
+    };
+  }
+
+  if (reason === "3d_daily_limit") {
+    return {
+      headline: "3D limit reached",
+      subtext: "You've used your 3 paid 3D generations today. Try again tomorrow.",
+    };
+  }
+
+  if (reason === "closet_storage") {
+    return {
+      headline: "Closet storage is full",
+      subtext:
+        "Wardrobe AI supports up to 300 MB of closet storage per user. Delete old items before uploading more.",
     };
   }
 
   if (reason === "save_outfit") {
     return {
-      headline: "Upgrade to save this outfit.",
-      subtext: "Save outfits, reuse clothing items, and build your AI wardrobe.",
+      headline: "Upgrade to save this item",
+      subtext: "Saving clothing for future reuse is a Pro feature.",
+    };
+  }
+
+  if (reason === "upload_limit" || reason === "category_upload_limit") {
+    return {
+      headline: "Upgrade to add more clothing",
+      subtext:
+        "Free users can upload three items per category. Upgrade to add more pieces and replace items freely.",
     };
   }
 
   if (reason === "wardrobe_history") {
     return {
-      headline: "Upgrade to unlock your wardrobe.",
-      subtext: "Access saved outfits, clothing history, and reusable wardrobe items.",
+      headline: "Unlock your virtual closet",
+      subtext: "Save clothing, reuse items, and build outfits from your AI wardrobe.",
     };
   }
 
@@ -493,7 +806,7 @@ function getUpgradeCopy(reason: UpgradeReason | null) {
 
   return {
     headline: "Upgrade your AI wardrobe",
-    subtext: "Generate more outfits, save your favorite looks, and reuse clothing pieces anytime.",
+    subtext: "Generate more looks, save your closet, and unlock 3D outfit models.",
   };
 }
 
@@ -759,41 +1072,110 @@ function ClosetPickerModal({
   );
 }
 
-function InteractiveMannequin({ gender }: { gender: Profile["gender"] }) {
+function CurrentOutfitReferences({ items }: { items: OutfitItem[] }) {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="mt-3 space-y-2">
+      <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
+        Current clothing reference
+      </p>
+      <div className="space-y-2">
+        {items.map((item) => (
+          <div
+            key={`${item.category}-${item.id}`}
+            className="flex items-center gap-3 rounded-lg border border-zinc-200 bg-white p-2 shadow-sm"
+          >
+            <img
+              src={item.imageUrl}
+              alt={item.name}
+              className="h-16 w-16 shrink-0 rounded-md border border-zinc-200 bg-zinc-100 object-cover"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="truncate text-sm font-black text-zinc-900">{item.name}</p>
+                <span className="rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-700">
+                  Current item
+                </span>
+              </div>
+              <p className="mt-1 text-xs font-bold text-zinc-500">
+                {item.category} · Added to current try-on
+              </p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function InteractiveMannequin({
+  generatedModelUrl,
+  gender,
+}: {
+  generatedModelUrl: string;
+  gender: Profile["gender"];
+}) {
   const model = mannequinModels[gender];
   const embedUrl = getSketchfabEmbedUrl(model.uid);
+  const hasGeneratedModel = Boolean(generatedModelUrl);
 
   return (
     <div className="relative h-full min-h-0 overflow-hidden">
       <div className="absolute inset-0 studio-grid opacity-60" />
-      <div
-        className="sketchfab-stage relative z-10 h-full min-h-0"
-        style={{ "--model-thumbnail": `url(${model.thumbnailUrl})` } as CSSProperties}
-      >
-        <iframe
-          key={model.uid}
-          title={`${model.name} by ${model.author}`}
-          src={embedUrl}
-          className="h-full min-h-0 w-full border-0"
-          allow="autoplay; fullscreen; xr-spatial-tracking"
-          allowFullScreen
-        />
+      <div className="relative z-10 h-full min-h-0">
+        {hasGeneratedModel ? (
+          <model-viewer
+            key={generatedModelUrl}
+            src={generatedModelUrl}
+            camera-controls
+            auto-rotate
+            interaction-prompt="none"
+            shadow-intensity="1"
+            exposure="0.9"
+            bounds="tight"
+            camera-orbit="0deg 72deg auto"
+            className="h-full min-h-0 w-full bg-transparent"
+          />
+        ) : (
+          <div
+            className="sketchfab-stage h-full min-h-0"
+            style={{ "--model-thumbnail": `url(${model.thumbnailUrl})` } as CSSProperties}
+          >
+            <iframe
+              key={model.uid}
+              title={`${model.name} by ${model.author}`}
+              src={embedUrl}
+              className="h-full min-h-0 w-full border-0"
+              allow="autoplay; fullscreen; xr-spatial-tracking"
+              allowFullScreen
+            />
+          </div>
+        )}
       </div>
       <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 w-[min(92%,720px)] -translate-x-1/2 rounded-full border border-white/12 bg-zinc-950/70 px-4 py-2 text-center text-xs font-black text-white/75 backdrop-blur">
-        Drag inside the viewer to rotate. The stop and viewer controls are hidden for demo safety.
+        {hasGeneratedModel
+          ? "Generated model loaded. Drag inside the viewer to rotate and inspect it."
+          : "Drag inside the viewer to rotate. The stop and viewer controls are hidden for demo safety."}
       </div>
     </div>
   );
 }
 
 export default function Home() {
+  const [activePage, setActivePage] = useState<AppPage>("studio2d");
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [activeClosetPageFilter, setActiveClosetPageFilter] =
+    useState<ClosetPageFilter>("All");
   const [profile, setProfile] = useState<Profile>(defaultProfile);
   const [showProfile, setShowProfile] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState("Top");
+  const [selectedCategory, setSelectedCategory] = useState<ClothingCategory>("Top");
   const [closetItems, setClosetItems] = useState<OutfitItem[]>([]);
   const [closetMessage, setClosetMessage] = useState("");
   const [clothingNotes, setClothingNotes] = useState("");
+  const [modelPreferences, setModelPreferences] = useState<ModelPreferences>(
+    defaultModelPreferences
+  );
   const [generatedImageUrl, setGeneratedImageUrl] = useState("");
   const [generatedModelUrl, setGeneratedModelUrl] = useState("");
   const [generationMessage, setGenerationMessage] = useState("");
@@ -803,13 +1185,82 @@ export default function Home() {
   const [isClosetOpen, setIsClosetOpen] = useState(false);
   const [isPremium, setIsPremium] = useState(false);
   const [outfit, setOutfit] = useState<Record<string, OutfitItem>>({});
+  const [generatedLooks, setGeneratedLooks] = useState<Generated2DLook[]>([]);
+  const [generationJobs, setGenerationJobs] = useState<GenerationJob[]>([]);
+  const [notifications, setNotifications] = useState<{ id: string; text: string }[]>([]);
+  // Global centered toast (share/copy + future notifications). See CenterToast.
+  const [toast, setToast] = useState<ToastState>(EMPTY_TOAST);
+  const showToast = useCallback(
+    (message: string, options?: { subtext?: string; type?: ToastType }) =>
+      setToast({
+        visible: true,
+        message,
+        subtext: options?.subtext,
+        type: options?.type ?? "success",
+      }),
+    []
+  );
+  const hideToast = useCallback(() => setToast((current) => ({ ...current, visible: false })), []);
+  // Restore the dev-only Pro override across refreshes (never runs in production).
+  useEffect(() => {
+    if (readDevProOverride()) setIsPremium(true);
+  }, []);
+  const [threeDJobs, setThreeDJobs] = useState<ThreeDJob[]>([]);
+  const [selected3DJobId, setSelected3DJobId] = useState("");
+  const [showModelPreferences, setShowModelPreferences] = useState(false);
+  const [unread3DCount, setUnread3DCount] = useState(0);
   const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null);
   const [activeClosetCategory, setActiveClosetCategory] =
     useState<(typeof closetFilterOptions)[number]>("All");
   const [closetSearchQuery, setClosetSearchQuery] = useState("");
   const [selectedClosetItemIds, setSelectedClosetItemIds] = useState<string[]>([]);
 
+  const hydratedRef = useRef(false);
   const accountEmail = authUser?.email || profile.email || "guest";
+  const planUser = {
+    email: accountEmail,
+    id: authUser?.id,
+    isPaid: isPremium,
+    subscriptionActive: isPremium,
+  };
+  const userIsPaid = isPaidUser(planUser);
+  const visibleClosetItems = expireFreeTemporaryClosetItems(planUser, closetItems).filter(
+    (item) => userIsPaid || isTemporaryClosetItemVisible(item)
+  );
+  const usedClosetBytes = getClosetStorageUsed(planUser, visibleClosetItems);
+  const filteredClosetItems =
+    activeClosetPageFilter === "All"
+      ? visibleClosetItems
+      : visibleClosetItems.filter((item) => item.category === activeClosetPageFilter);
+  const planUsage = getPlanUsageSnapshot(planUser);
+  const selected3DJob =
+    threeDJobs.find((job) => job.id === selected3DJobId) ||
+    threeDJobs.find((job) => job.status === "completed") ||
+    threeDJobs[0];
+  const nextFreeResetTime = getNextFreeResetTime(planUser);
+
+  // ----- Plan usage derived for the upgrade cards ---------------------------
+  const planTier: "free" | "pro" = userIsPaid ? "pro" : "free";
+  const used2D = planUsage.twoDGenerationCountForDate;
+  const limit2D = planLimits.free2DGenerationsPerDay;
+  const remaining2D = Math.max(0, limit2D - used2D);
+  const used3DWeekly = planUsage.free3DGenerationCountForWeek;
+  const limit3DWeekly = planLimits.free3DGenerationsPerWeek;
+  const used3DDaily = planUsage.paid3DGenerationCountForDate;
+  const limit3DDaily = planLimits.paid3DGenerationsPerDay;
+  const gen3dCheck = canGenerate3D(planUser);
+  const storageMbUsed = Math.round((usedClosetBytes / (1024 * 1024)) * 10) / 10;
+  const storageMbLimit = Math.round(planLimits.closetStorageBytes / (1024 * 1024));
+  const closetCategoryRows = clothingCategories.map((category) => {
+    const used = expireFreeTemporaryClosetItems(planUser, closetItems).filter(
+      (item) => item.category.toLowerCase() === category.toLowerCase()
+    ).length;
+    return { label: category, used, limit: planLimits.freeUploadsPerCategory };
+  });
+
+  function openSettings() {
+    setActivePage("settings");
+  }
 
   function openUpgradeModal(reason: UpgradeReason) {
     setUpgradeReason(reason);
@@ -819,17 +1270,93 @@ export default function Home() {
     setUpgradeReason(null);
   }
 
+  // Placeholder checkout — never fakes a purchase or grants Pro. See lib/billing.
+  function startSubscription(interval: BillingInterval) {
+    const result = startCheckoutPlaceholder(interval);
+    showToast(result.message, {
+      subtext: "We'll enable subscriptions soon. Thanks for your interest!",
+      type: "info",
+    });
+  }
+
   function handleStartWeeklySubscription() {
-    setGenerationMessage("Payment checkout not connected yet.");
+    startSubscription("weekly");
   }
 
   function handleStartMonthlySubscription() {
-    setGenerationMessage("Payment checkout not connected yet.");
+    startSubscription("monthly");
+  }
+
+  const devProAvailable = isDevProToggleAvailable();
+  function toggleDevPro() {
+    setIsPremium((current) => {
+      const next = !current;
+      writeDevProOverride(next);
+      showToast(next ? "Dev: Pro enabled" : "Dev: Pro disabled", {
+        subtext: "Local development override only — never active in production.",
+        type: "info",
+      });
+      return next;
+    });
   }
 
   async function getDailyLimitPaywallTime() {
     if (isPremium) return null;
     return getNextGenerationTime(accountEmail, authUser?.id);
+  }
+
+  function get3DUsage() {
+    try {
+      const parsed = JSON.parse(
+        window.localStorage.getItem(`wardrobe-ai-3d-usage-${accountEmail}`) || "{}"
+      ) as { count?: number; period?: string };
+      return { count: Number(parsed.count || 0), period: parsed.period || "" };
+    } catch {
+      return { count: 0, period: "" };
+    }
+  }
+
+  function getWeekKey(date = new Date()) {
+    const start = new Date(date);
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - start.getDay());
+    return getLocalDateKey(start);
+  }
+
+  function getNext3DGenerationTime() {
+    const usage = get3DUsage();
+    const period = isPremium ? getLocalDateKey() : getWeekKey();
+    const limit = isPremium ? 3 : 1;
+
+    if (usage.period === period && usage.count >= limit) {
+      const next = new Date();
+      next.setHours(0, 0, 0, 0);
+      if (isPremium) {
+        next.setDate(next.getDate() + 1);
+      } else {
+        next.setDate(next.getDate() + (7 - next.getDay()));
+      }
+      return next;
+    }
+
+    return null;
+  }
+
+  function record3DGenerationUsed() {
+    const usage = get3DUsage();
+    const period = isPremium ? getLocalDateKey() : getWeekKey();
+    window.localStorage.setItem(
+      `wardrobe-ai-3d-usage-${accountEmail}`,
+      JSON.stringify({
+        count: usage.period === period ? usage.count + 1 : 1,
+        period,
+      })
+    );
+  }
+
+  function canUploadClothingForCurrentTryOn(category: ClothingCategory) {
+    if (isPremium) return true;
+    return !hasFreeUploadBeenUsedForCategory(accountEmail, category);
   }
 
   function openClosetPicker() {
@@ -915,27 +1442,139 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    const savedCloset = window.localStorage.getItem("wardrobe-ai-closet-items");
-    if (savedCloset) {
-      setClosetItems(JSON.parse(savedCloset) as OutfitItem[]);
+    // Heavy collections (closet items + generated looks contain base64 images)
+    // live in IndexedDB so they survive refresh and never blow the localStorage
+    // quota. Small flags stay in localStorage.
+    let active = true;
+
+    async function hydrate() {
+      await migrateLegacyLocalStorage(null);
+      const [storedCloset, storedOutfit, storedLooks] = await Promise.all([
+        getClosetItems(null),
+        getCurrentOutfit(null),
+        getSavedLooks<Generated2DLook>(null),
+      ]);
+
+      if (!active) return;
+
+      if (storedCloset.length) setClosetItems(storedCloset as OutfitItem[]);
+      if (storedOutfit && Object.keys(storedOutfit).length) {
+        setOutfit(storedOutfit as Record<string, OutfitItem>);
+      }
+      if (storedLooks.length) setGeneratedLooks(storedLooks);
+
+      // Job history is lightweight metadata in localStorage. Heavy source
+      // thumbnails (base64) are rehydrated from IndexedDB, keyed by job id.
+      const savedThreeDJobs = safeGetJobs<ThreeDJob>("wardrobe-ai-3d-jobs");
+      if (savedThreeDJobs.length) {
+        const withThumbs = await Promise.all(
+          savedThreeDJobs.map(async (job) => {
+            if (job.sourceImageUrl) return job;
+            const thumb = await getJobAsset(job.id);
+            return thumb
+              ? { ...job, sourceImageUrl: thumb, inputImageUrl: job.inputImageUrl || thumb }
+              : job;
+          })
+        );
+        if (active) setThreeDJobs(withThumbs);
+      }
+
+      const savedGenerationJobs = safeGetJobs<GenerationJob>("wardrobe-ai-generation-jobs");
+      if (active && savedGenerationJobs.length) setGenerationJobs(savedGenerationJobs);
+
+      const savedPreferences = window.localStorage.getItem("wardrobe-ai-model-preferences");
+      if (active && savedPreferences) {
+        try {
+          setModelPreferences({
+            ...defaultModelPreferences,
+            ...(JSON.parse(savedPreferences) as Partial<ModelPreferences>),
+          });
+        } catch {
+          /* ignore corrupt preferences */
+        }
+      }
+
+      // Mark hydrated only after state has been seeded, so the persistence
+      // effects below cannot overwrite storage with the empty initial state.
+      hydratedRef.current = true;
     }
+
+    hydrate();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
-    window.localStorage.setItem("wardrobe-ai-closet-items", JSON.stringify(closetItems));
+    if (!hydratedRef.current) return;
+    saveClosetItems(null, closetItems);
   }, [closetItems]);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    saveCurrentOutfit(null, outfit);
+  }, [outfit]);
+
+  useEffect(() => {
+    if (userIsPaid) return;
+    const activeItems = expireFreeTemporaryClosetItems(planUser, closetItems);
+    if (activeItems.length !== closetItems.length) {
+      setClosetItems(activeItems);
+      setClosetMessage("Temporary free closet items expired after the daily reset.");
+    }
+  }, [accountEmail, closetItems, userIsPaid]);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    saveLooks(null, generatedLooks);
+  }, [generatedLooks]);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    const retained = threeDJobs.slice(0, MAX_PERSISTED_JOBS);
+    // Move large base64 thumbnails into IndexedDB; prune assets for jobs we no
+    // longer keep so they don't accumulate.
+    retained.forEach((job) => {
+      if (isInlineBinaryUrl(job.sourceImageUrl)) {
+        void saveJobAsset(job.id, job.sourceImageUrl as string);
+      }
+    });
+    threeDJobs
+      .slice(MAX_PERSISTED_JOBS)
+      .forEach((job) => void deleteJobAsset(job.id));
+    safeSetJobs("wardrobe-ai-3d-jobs", retained.map(toPersistedThreeDJob));
+  }, [threeDJobs]);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    safeSetJobs("wardrobe-ai-generation-jobs", generationJobs.map(toPersistedGenerationJob));
+  }, [generationJobs]);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    try {
+      window.localStorage.setItem(
+        "wardrobe-ai-model-preferences",
+        JSON.stringify(modelPreferences)
+      );
+    } catch (error) {
+      console.error("[wardrobe] failed to persist model preferences", error);
+    }
+  }, [modelPreferences]);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !authUser) return;
 
+    const currentAuthUser = authUser;
     let isActive = true;
 
     async function loadSupabaseCloset() {
       let usedStoragePathFallback = false;
-      let response = await supabase
+      let response: any = await supabase
         .from("clothing_items")
         .select("id,name,category,image_url,storage_path,created_at,user_id,user_email")
-        .or(`user_id.eq.${authUser.id},user_email.eq.${authUser.email}`)
+        .or(`user_id.eq.${currentAuthUser.id},user_email.eq.${currentAuthUser.email}`)
         .order("created_at", { ascending: false });
 
       if (response.error) {
@@ -955,13 +1594,13 @@ export default function Home() {
 
       if (response.data) {
         const rows = usedStoragePathFallback
-          ? response.data.filter((row) =>
-              String((row as ClosetRow).storage_path || "").startsWith(`${authUser.id}/`)
+          ? (response.data as ClosetRow[]).filter((row: ClosetRow) =>
+              String((row as ClosetRow).storage_path || "").startsWith(`${currentAuthUser.id}/`)
             )
           : response.data;
         setClosetItems(
           keepOneItemPerCategory(
-            rows.map((row) => mapClosetRow(row as ClosetRow))
+            (rows as ClosetRow[]).map((row: ClosetRow) => mapClosetRow(row))
           )
         );
         setClosetMessage("Closet loaded from Supabase.");
@@ -978,13 +1617,14 @@ export default function Home() {
   useEffect(() => {
     if (!isSupabaseConfigured || !authUser) return;
 
+    const currentAuthUser = authUser;
     let isActive = true;
 
     async function loadSupabaseProfile() {
-      let response = await supabase
+      let response: any = await supabase
         .from("profile")
         .select("id,user_id,email,gender,ethnicity,height,weight,is_premium,updated_at")
-        .eq("user_id", authUser.id)
+        .eq("user_id", currentAuthUser.id)
         .maybeSingle();
 
       if (response.error) {
@@ -1000,7 +1640,7 @@ export default function Home() {
       const row = response.data as ProfileRow;
       setProfile((current) => ({
         ...current,
-        email: row.email || authUser.email || current.email,
+        email: row.email || currentAuthUser.email || current.email,
         ethnicity: row.ethnicity || current.ethnicity,
         gender: mapSavedGender(row.gender),
         height: row.height || current.height,
@@ -1051,6 +1691,8 @@ export default function Home() {
         options: {
           data: {
             app_name: "Wardrobe AI",
+            full_name: profile.name,
+            name: profile.name,
           },
           emailRedirectTo: window.location.origin + window.location.pathname,
         },
@@ -1175,24 +1817,57 @@ export default function Home() {
     };
   }
 
-  async function handleClothingUpload(files: FileList | null) {
+  async function handleClothingUpload(
+    files: FileList | null,
+    category: ClothingCategory = selectedCategory
+  ) {
     const file = files?.[0];
     if (!file) return;
+
+    const uploadCheck = canUploadClothing(planUser, category, file, visibleClosetItems);
+    if (!uploadCheck.allowed) {
+      if (uploadCheck.reason === "category_upload_limit") {
+        openUpgradeModal("category_upload_limit");
+      } else if (uploadCheck.reason === "closet_storage") {
+        openUpgradeModal("closet_storage");
+      } else if (!userIsPaid) {
+        openUpgradeModal("upload_limit");
+      }
+
+      setGenerationMessage(uploadCheck.message || "This clothing upload is not allowed.");
+      return;
+    }
 
     setIsUploadingClothing(true);
 
     try {
       const imageUrl = await fileToDataUrl(file);
       const item: OutfitItem = {
-        id: outfit[selectedCategory]?.id || `${selectedCategory}-${Date.now()}`,
-        category: selectedCategory,
+        id:
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `${category}-${Date.now()}`,
+        category,
         imageUrl,
         name: file.name.replace(/\.[^.]+$/, ""),
         createdAt: new Date().toISOString(),
+        expiresAt: !isPremium
+          ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+          : undefined,
+        fileSize: file.size,
+        temporary: !isPremium,
       };
 
-      setOutfit((current) => ({ ...current, [selectedCategory]: item }));
-      setGenerationMessage(`Added ${selectedCategory.toLowerCase()} reference: ${file.name}`);
+      setSelectedCategory(category);
+      setOutfit((current) => ({ ...current, [category]: item }));
+      setClosetItems((current) => [item, ...current]);
+      recordClothingUpload(planUser, category, {
+        id: item.id,
+        name: item.name,
+        size: file.size,
+        uploadedAt: item.createdAt,
+      });
+      setGenerationMessage("");
     } catch (error) {
       setGenerationMessage(
         error instanceof Error
@@ -1285,18 +1960,38 @@ export default function Home() {
   }
 
   async function generateTryOn() {
-    const nextGenerationTime = await getDailyLimitPaywallTime();
-    if (nextGenerationTime) {
-      openUpgradeModal("daily_limit");
+    const generationCheck = canGenerate2D(planUser);
+    if (!generationCheck.allowed) {
+      openUpgradeModal("2d_daily_limit");
       setGenerationMessage(
-        `You've used your free outfit generation for today. Try again after ${nextGenerationTime.toLocaleString()}, or upgrade to generate more today.`
+        `${generationCheck.message || "You've used today's free 2D generations."} Try again after ${generationCheck.nextResetAt?.toLocaleString() || "tomorrow"}, or upgrade to create more looks today.`
       );
       return;
     }
 
     setIsGenerating(true);
     setGeneratedImageUrl("");
-    setGenerationMessage("Generating a full-body wardrobe preview with OpenAI...");
+    // Single 2D generation path: best Tripo model <=10 credits, 3:4, full-body.
+    const modeLabel = "2D outfit preview";
+    const provider = quick2DProvider;
+    setGenerationMessage("Generating your 2D outfit preview...");
+    const jobId =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `2d-${Date.now()}`;
+    const jobPrompt = clothingNotes || "Generate a full-body AI wardrobe preview.";
+    setGenerationJobs((current) => [
+      {
+        createdAt: new Date().toISOString(),
+        id: jobId,
+        outfitItems: outfit,
+        prompt: jobPrompt,
+        provider,
+        status: "generating",
+        type: "2d",
+      },
+      ...current,
+    ]);
 
     try {
       const model = mannequinModels[profile.gender];
@@ -1304,14 +1999,21 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          modelImageUrl: model.thumbnailUrl,
+          // Note: the default mannequin image is intentionally NOT sent — the
+          // server ignores it for 2D realism and uses only real garment uploads.
           outfit,
           bodyProfile: {
+            age: modelPreferences.age,
+            bodyType: modelPreferences.bodyType,
             clothingNotes,
             ethnicity: profile.ethnicity,
             gender: profile.gender,
+            hairColor: modelPreferences.hairColor,
+            hairStyle: modelPreferences.hairStyle,
             height: profile.height,
             modelSource: `default Sketchfab model: ${model.name}`,
+            skinTone: modelPreferences.skinTone,
+            styleAesthetic: modelPreferences.styleAesthetic,
             weight: profile.weight,
           },
         }),
@@ -1324,72 +2026,1519 @@ export default function Home() {
       };
 
       if (!response.ok || !payload.success || !payload.generatedImageUrl) {
-        throw new Error(payload.message || "OpenAI did not return a generated image.");
+        throw new Error(payload.message || "The 2D image provider did not return a generated image.");
       }
 
       setGeneratedImageUrl(payload.generatedImageUrl);
+      const look: Generated2DLook = {
+        createdAt: new Date().toISOString(),
+        id:
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `look-${Date.now()}`,
+        imageUrl: payload.generatedImageUrl,
+        mode: modeLabel,
+        notes: clothingNotes,
+        outfit,
+        provider,
+      };
+      setGeneratedLooks((current) => [look, ...current]);
+      record2DGeneration(planUser);
       await saveGenerationTime(accountEmail, authUser?.id);
+      setGenerationJobs((current) =>
+        current.map((job) =>
+          job.id === jobId
+            ? {
+                ...job,
+                completedAt: new Date().toISOString(),
+                resultImageUrl: payload.generatedImageUrl,
+                status: "completed",
+              }
+            : job
+        )
+      );
       setGenerationMessage(payload.message || "Virtual try-on preview generated.");
     } catch (error) {
-      setGenerationMessage(error instanceof Error ? error.message : "Generation failed.");
+      const message = error instanceof Error ? error.message : "Generation failed.";
+      setGenerationJobs((current) =>
+        current.map((job) =>
+          job.id === jobId ? { ...job, error: message, status: "failed" } : job
+        )
+      );
+      setGenerationMessage(message);
     } finally {
       setIsGenerating(false);
     }
   }
 
-  async function generate3DModel() {
-    const nextGenerationTime = await getDailyLimitPaywallTime();
-    if (nextGenerationTime) {
-      openUpgradeModal("daily_limit");
-      setGenerationMessage(
-        `You've used your free outfit generation for today. Try again after ${nextGenerationTime.toLocaleString()}, or upgrade to generate more today.`
-      );
+  async function generate3DModel(sourceLook?: Generated2DLook) {
+    const generationCheck = canGenerate3D(planUser);
+    if (!generationCheck.allowed) {
+      if (userIsPaid) {
+        setGenerationMessage(
+          generationCheck.message || "You've used your 3 3D generations today. Try again tomorrow."
+        );
+      } else {
+        openUpgradeModal("3d_weekly_limit");
+        setGenerationMessage(
+          `${generationCheck.message || "Free users get 1 3D generation per week."} Upgrade for more 3D models or try again after ${generationCheck.nextResetAt?.toLocaleString() || "next week"}.`
+        );
+      }
       return;
     }
 
     setIsGenerating3D(true);
-    setGeneratedModelUrl("");
-    setGenerationMessage("Generating a rotatable full-body 3D outfit model with Tripo...");
+    setActivePage("studio3d");
+    const jobId =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `3d-${Date.now()}`;
+    const sourceOutfit = sourceLook?.outfit || outfit;
+    const sourceNotes = sourceLook?.notes || clothingNotes;
+    const jobPrompt =
+      sourceNotes ||
+      `Full-body 3D outfit model from ${sourceLook?.id ? "selected 2D look" : "current outfit"}.`;
+    setSelected3DJobId(jobId);
+    setThreeDJobs((current) => [
+      {
+        createdAt: new Date().toISOString(),
+        id: jobId,
+        inputImageUrl: sourceLook?.imageUrl,
+        message: "Queued for 3D generation.",
+        provider: threeDProvider,
+        prompt: jobPrompt,
+        sourceImageUrl: sourceLook?.imageUrl,
+        status: "generating",
+      },
+      ...current,
+    ]);
+    setGenerationJobs((current) => [
+      {
+        createdAt: new Date().toISOString(),
+        id: jobId,
+        inputImageUrl: sourceLook?.imageUrl,
+        outfitItems: sourceOutfit,
+        prompt: jobPrompt,
+        provider: threeDProvider,
+        status: "generating",
+        type: "3d",
+      },
+      ...current,
+    ]);
+    setGenerationMessage("Starting 3D generation...");
 
     try {
-      const response = await fetch("/api/generate-3d", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          outfit,
-          bodyProfile: {
-            clothingNotes,
-            ethnicity: profile.ethnicity,
-            gender: profile.gender,
-            height: profile.height,
-            weight: profile.weight,
-          },
-        }),
-      });
+      const statusMessages = [
+        "Starting 3D generation...",
+        "Building your outfit model...",
+        "Texturing and finalizing...",
+        "Loading 3D model into viewer...",
+      ];
+      let statusIndex = 0;
+      const statusTimer = window.setInterval(() => {
+        statusIndex = Math.min(statusIndex + 1, statusMessages.length - 1);
+        setGenerationMessage(statusMessages[statusIndex]);
+        if (statusIndex >= 2) {
+          setThreeDJobs((current) =>
+            current.map((job) =>
+              job.id === jobId ? { ...job, message: statusMessages[statusIndex], status: "texturing" } : job
+            )
+          );
+          setGenerationJobs((current) =>
+            current.map((job) =>
+              job.id === jobId ? { ...job, status: "texturing" } : job
+            )
+          );
+        }
+      }, 10000);
 
-      const payload = (await response.json()) as {
-        generatedModelUrl?: string;
-        message?: string;
-        success?: boolean;
+      const requestPayload = {
+        outfit: sourceOutfit,
+        bodyProfile: {
+          bodyType: modelPreferences.bodyType,
+          clothingNotes: sourceNotes,
+          ethnicity: profile.ethnicity,
+          gender: profile.gender,
+          hairColor: modelPreferences.hairColor,
+          hairStyle: modelPreferences.hairStyle,
+          height: profile.height,
+          skinTone: modelPreferences.skinTone,
+          styleAesthetic: modelPreferences.styleAesthetic,
+          weight: profile.weight,
+          sourceImageUrl: sourceLook?.imageUrl,
+        },
       };
 
-      if (!response.ok || !payload.success) {
-        throw new Error(payload.message || "3D generation did not start.");
-      }
+      try {
+        const response = await fetch("/api/generate-3d", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(requestPayload),
+        });
+        const payload = (await response.json()) as {
+          generatedModelUrl?: string;
+          message?: string;
+          modelUrl?: string;
+          success?: boolean;
+        };
 
-      if (payload.generatedModelUrl) {
-        setGeneratedModelUrl(payload.generatedModelUrl);
-        await saveGenerationTime(accountEmail, authUser?.id);
-      }
+        if (!response.ok || !payload.success) {
+          throw new Error(payload.message || "3D generation failed.");
+        }
 
-      setGenerationMessage(payload.message || "3D model generated.");
+        const modelUrl = payload.generatedModelUrl || payload.modelUrl;
+        if (!modelUrl) {
+          throw new Error("The 3D model provider finished but did not return a model URL.");
+        }
+
+        setGenerationMessage("Loading 3D model into viewer...");
+        setGeneratedModelUrl(modelUrl);
+        setThreeDJobs((current) =>
+          current.map((job) =>
+            job.id === jobId
+              ? {
+                  ...job,
+                  completedAt: new Date().toISOString(),
+                  message: payload.message || "3D model ready.",
+                  modelUrl,
+                  status: "completed",
+                }
+              : job
+          )
+        );
+        setGenerationJobs((current) =>
+          current.map((job) =>
+            job.id === jobId
+              ? {
+                  ...job,
+                  completedAt: new Date().toISOString(),
+                  resultModelUrl: modelUrl,
+                  status: "completed",
+                }
+              : job
+          )
+        );
+        record3DGeneration(planUser);
+        setNotifications((current) => [
+          {
+            id: `${jobId}-ready`,
+            text: "Your 3D model is ready.",
+          },
+          ...current,
+        ]);
+        if (activePage !== "studio3d") {
+          setUnread3DCount((count) => count + 1);
+        }
+        setGenerationMessage(payload.message || "3D model ready.");
+      } finally {
+        window.clearInterval(statusTimer);
+      }
     } catch (error) {
-      setGenerationMessage(error instanceof Error ? error.message : "3D generation failed.");
+      const message = error instanceof Error ? error.message : "3D generation failed.";
+      setThreeDJobs((current) =>
+        current.map((job) =>
+          job.id === jobId ? { ...job, error: message, message, status: "failed" } : job
+        )
+      );
+      setGenerationJobs((current) =>
+        current.map((job) =>
+          job.id === jobId ? { ...job, error: message, status: "failed" } : job
+        )
+      );
+      setGenerationMessage(message);
     } finally {
       setIsGenerating3D(false);
     }
   }
 
+  function downloadAsset(url: string, filename: string) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  async function shareAsset(input: {
+    id?: string;
+    kind: ShareKind;
+    imageUrl?: string;
+    modelUrl?: string;
+    title?: string;
+    description?: string;
+  }) {
+    const shareId =
+      input.id ||
+      (typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `share-${Date.now()}`);
+
+    // The link itself carries the preview data so the server can render unique
+    // Open Graph metadata and crawlers (iMessage/Discord/WhatsApp/…) get a rich
+    // preview without any database. Only public http(s) URLs survive encoding.
+    const shareUrl = `${window.location.origin}${buildSharePath({
+      id: shareId,
+      kind: input.kind,
+      imageUrl: input.imageUrl,
+      modelUrl: input.modelUrl,
+      title: input.title,
+      description: input.description,
+    })}`;
+
+    // Best-effort local cache so the creator's own browser can still preview
+    // assets that aren't publicly hostable (e.g. base64 renders). Never fatal.
+    try {
+      window.localStorage.setItem(
+        `wardrobe-ai-share-${shareId}`,
+        JSON.stringify({
+          assetUrl: input.modelUrl || input.imageUrl || "",
+          createdAt: new Date().toISOString(),
+          kind: input.kind,
+        })
+      );
+    } catch (error) {
+      console.error("[wardrobe] failed to cache share preview", error);
+    }
+
+    // Centered toast (works on both 2D and 3D Studio) — never a side-panel message.
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast("Preview link copied", {
+        subtext: "Share it with a friend to show your AI outfit.",
+        type: "success",
+      });
+    } catch {
+      showToast("Could not copy link", {
+        subtext: "Please try again.",
+        type: "error",
+      });
+    }
+  }
+
+  function deleteClosetItem(itemId: string) {
+    setClosetItems((current) => current.filter((item) => item.id !== itemId));
+  }
+
+  function useClosetItem(item: OutfitItem) {
+    setOutfit((current) => ({ ...current, [item.category]: item }));
+    setSelectedCategory(item.category as ClothingCategory);
+    setActivePage("studio2d");
+    setGenerationMessage(`${item.name} added to the 2D studio.`);
+  }
+
+  function renderStatusBadge(status: ThreeDJob["status"]) {
+    const labelMap: Record<ThreeDJob["status"], string> = {
+      completed: "Ready",
+      failed: "Failed",
+      generating: "Generating base model",
+      queued: "Queued",
+      texturing: "Texturing model",
+    };
+    const styles =
+      status === "completed"
+        ? "bg-emerald-100 text-emerald-800"
+        : status === "failed"
+          ? "bg-rose-100 text-rose-800"
+          : "bg-zinc-950 text-white";
+
+    return (
+      <span className={`rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] ${styles}`}>
+        {labelMap[status]}
+      </span>
+    );
+  }
+
+  const planLabel = isPremium ? "Pro" : "Free";
+  const currentOutfitItems = Object.values(outfit);
+  const active3DModelUrl = selected3DJob?.modelUrl || "";
+
+  return (
+    <main className="min-h-screen bg-[#eef2ee] text-zinc-950">
+      <CenterToast toast={toast} onDismiss={hideToast} />
+      {showProfile && (
+        <ProfileModal
+          authUser={authUser}
+          onEmailAuth={signInOrRegisterWithEmail}
+          onForgotPassword={sendPasswordReset}
+          onGuestEnter={enterAsGuest}
+          onGoogleSignIn={signInWithGoogle}
+          onSignOut={signOut}
+          profile={profile}
+          setProfile={setProfile}
+          onClose={saveProfile}
+        />
+      )}
+      {upgradeReason && (
+        <SubscriptionModal
+          onClose={closeUpgradeModal}
+          onStartMonthly={handleStartMonthlySubscription}
+          onStartWeekly={handleStartWeeklySubscription}
+          reason={upgradeReason}
+        />
+      )}
+      {notifications.length > 0 && (
+        <div className="fixed right-4 top-4 z-[60] w-[min(92vw,360px)] space-y-2">
+          {notifications.slice(0, 3).map((notification) => (
+            <div
+              key={notification.id}
+              className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-2xl shadow-zinc-950/15"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">
+                    Wardrobe AI
+                  </p>
+                  <p className="mt-1 text-sm font-black text-zinc-900">
+                    {notification.text}
+                  </p>
+                </div>
+                <button
+                  className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs font-black text-zinc-500"
+                  onClick={() =>
+                    setNotifications((current) =>
+                      current.filter((item) => item.id !== notification.id)
+                    )
+                  }
+                  type="button"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mx-auto flex min-h-screen max-w-[1540px] flex-col px-4 py-4 sm:px-5">
+        <header className="sticky top-0 z-30 mb-5 rounded-2xl border border-zinc-200 bg-[#f7faf6]/92 px-4 py-3 shadow-sm backdrop-blur-xl">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              className="flex items-center gap-3 text-left"
+              onClick={() => setActivePage("studio2d")}
+              type="button"
+            >
+              <span className="grid h-11 w-11 place-items-center rounded-xl bg-zinc-950 text-lg font-black text-white shadow-lg shadow-zinc-950/15">
+                W
+              </span>
+              <span>
+                <span className="block text-[11px] font-black uppercase tracking-[0.32em] text-zinc-500">
+                  Virtual Wardrobe
+                </span>
+                <span className="block text-2xl font-black tracking-tight sm:text-3xl">
+                  Wardrobe AI
+                </span>
+              </span>
+            </button>
+
+            <nav className="flex flex-wrap items-center gap-2">
+              {[
+                ["studio2d", "2D Studio"],
+                ["studio3d", "3D Studio"],
+                ["closet", "Closet"],
+              ].map(([page, label]) => (
+                <button
+                  key={page}
+                  className={`relative rounded-xl px-4 py-2 text-sm font-black transition active:translate-y-px ${
+                    activePage === page
+                      ? "bg-zinc-950 text-white shadow-lg shadow-zinc-950/15"
+                      : "border border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50"
+                  }`}
+                  onClick={() => {
+                    setActivePage(page as AppPage);
+                    if (page === "studio3d") setUnread3DCount(0);
+                  }}
+                  type="button"
+                >
+                  {label}
+                  {page === "studio3d" && unread3DCount > 0 && (
+                    <span className="absolute -right-2 -top-2 grid h-5 min-w-5 place-items-center rounded-full bg-emerald-500 px-1 text-[10px] font-black text-zinc-950">
+                      {unread3DCount}
+                    </span>
+                  )}
+                </button>
+              ))}
+              <button
+                aria-label="Settings"
+                className={`grid h-10 w-10 place-items-center rounded-xl border transition active:translate-y-px ${
+                  activePage === "settings"
+                    ? "border-zinc-950 bg-zinc-950 text-white"
+                    : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
+                }`}
+                onClick={() => setActivePage("settings")}
+                type="button"
+              >
+                <Settings size={18} />
+              </button>
+              <button
+                className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black text-zinc-700 transition hover:border-zinc-300 active:translate-y-px"
+                onClick={() => setShowProfile(true)}
+                type="button"
+              >
+                {accountEmail}
+              </button>
+              {authUser ? (
+                <button
+                  className="grid h-10 w-10 place-items-center rounded-xl bg-zinc-950 text-white transition active:translate-y-px"
+                  onClick={signOut}
+                  type="button"
+                  aria-label="Sign out"
+                >
+                  <LogOut size={17} />
+                </button>
+              ) : (
+                <button
+                  className="grid h-10 w-10 place-items-center rounded-xl bg-zinc-950 text-white transition active:translate-y-px"
+                  onClick={() => setShowProfile(true)}
+                  type="button"
+                  aria-label="Sign in"
+                >
+                  <LogIn size={17} />
+                </button>
+              )}
+            </nav>
+          </div>
+        </header>
+
+        {activePage === "studio2d" && (
+          <section className="grid flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="space-y-5">
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.28em] text-emerald-700">
+                      2D Model Studio
+                    </p>
+                    <h1 className="mt-2 text-4xl font-black tracking-tight">
+                      Build the look, then generate the model.
+                    </h1>
+                    <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-zinc-600">
+                      Upload clothing by category, add styling notes, and create realistic
+                      AI wardrobe previews. Finished looks can be sent to the 3D studio while
+                      you keep generating more outfits here.
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-zinc-200 bg-[#f4f7f2] px-4 py-3 text-sm font-black">
+                    {planLabel} plan
+                    <span className="block text-xs font-bold text-zinc-500">
+                      {isPremium ? "Unlimited 2D looks" : "3 free 2D looks daily"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                    Outfit builder
+                  </p>
+                  <h2 className="mt-1 text-2xl font-black tracking-tight">
+                    Select clothing by category
+                  </h2>
+                </div>
+                <p className="text-sm font-bold text-zinc-500">
+                  Upload, preview, then generate a full-body look.
+                </p>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {clothingCategories.map((category) => {
+                  const item = outfit[category];
+                  const uploadCount = getCategoryUploadCount(planUser, category);
+
+                  return (
+                    <article
+                      key={category}
+                      className={`rounded-2xl border bg-white p-4 shadow-sm transition ${
+                        selectedCategory === category
+                          ? "border-zinc-950"
+                          : "border-zinc-200 hover:border-zinc-300"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <h2 className="text-lg font-black">{category}</h2>
+                        <span className="rounded-full bg-[#e9f3ec] px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-emerald-800">
+                          {item ? "Selected" : "Open"}
+                        </span>
+                      </div>
+                      {!userIsPaid && (
+                        <p className="mt-2 text-xs font-bold text-zinc-500">
+                          {uploadCount} / {freeUploadLimitPerCategory} free {category.toLowerCase()} uploads used today
+                        </p>
+                      )}
+
+                      {item ? (
+                        <div className="mt-4 flex items-center gap-3 rounded-xl border border-zinc-200 bg-[#f7faf6] p-3">
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="h-16 w-16 rounded-lg object-cover"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-black">{item.name}</p>
+                            <p className="text-xs font-bold text-zinc-500">
+                              {category} · {item.temporary ? "Temporary" : "Saved"}
+                            </p>
+                            <p className="text-xs font-semibold text-zinc-500">
+                              {formatBytes(item.fileSize)}
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="mt-4 rounded-xl border border-dashed border-zinc-300 bg-[#f7faf6] p-4 text-center text-sm font-bold text-zinc-500">
+                          Add a {category.toLowerCase()} reference.
+                        </div>
+                      )}
+
+                      <div className="mt-4 grid gap-2">
+                        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 py-3 text-sm font-black text-white transition hover:bg-zinc-800 active:translate-y-px">
+                          <UploadCloud size={16} />
+                          Upload {category.toLowerCase()}
+                          <input
+                            accept="image/*"
+                            className="sr-only"
+                            type="file"
+                            onChange={(event) => {
+                              void handleClothingUpload(event.currentTarget.files, category);
+                              event.currentTarget.value = "";
+                            }}
+                          />
+                        </label>
+                        <button
+                          className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm font-black transition hover:border-zinc-300 active:translate-y-px"
+                          onClick={() => setActivePage("closet")}
+                          type="button"
+                        >
+                          Select from closet
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                      Generated Looks
+                    </p>
+                    <h2 className="mt-1 text-2xl font-black tracking-tight">
+                      2D preview gallery
+                    </h2>
+                  </div>
+                  {generatedImageUrl && (
+                    <button
+                      className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black transition hover:border-zinc-300 active:translate-y-px"
+                      onClick={() => downloadAsset(generatedImageUrl, "wardrobe-ai-look.png")}
+                      type="button"
+                    >
+                      Download latest
+                    </button>
+                  )}
+                </div>
+
+                {generatedLooks.length ? (
+                  <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {generatedLooks.map((look) => (
+                      <article
+                        key={look.id}
+                        className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#f7faf6]"
+                      >
+                        <img
+                          src={look.imageUrl}
+                          alt="Generated wardrobe preview"
+                          className="aspect-[4/5] w-full object-cover"
+                        />
+                        <div className="space-y-3 p-4">
+                          <div>
+                            <p className="text-sm font-black">Wardrobe preview</p>
+                            <p className="text-xs font-bold text-zinc-500">
+                              {new Date(look.createdAt).toLocaleString()}
+                            </p>
+                            <p className="mt-1 text-[11px] font-black uppercase tracking-[0.16em] text-zinc-400">
+                              {look.mode || "2D outfit preview"}
+                            </p>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                              onClick={() => downloadAsset(look.imageUrl, `${look.id}.png`)}
+                              type="button"
+                            >
+                              <Download size={14} />
+                              Download
+                            </button>
+                            <button
+                              className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                              onClick={() =>
+                                void shareAsset({
+                                  id: look.id,
+                                  kind: "2d",
+                                  imageUrl: look.imageUrl,
+                                  title: "My AI wardrobe look",
+                                  description:
+                                    look.notes || "A 2D outfit preview generated with Wardrobe AI.",
+                                })
+                              }
+                              type="button"
+                            >
+                              <Share2 size={14} />
+                              Share
+                            </button>
+                          </div>
+                          <button
+                            className="w-full rounded-xl bg-zinc-950 px-4 py-3 text-sm font-black text-white transition hover:bg-zinc-800 active:translate-y-px"
+                            disabled={isGenerating3D}
+                            onClick={() => void generate3DModel(look)}
+                            type="button"
+                          >
+                            Generate 3D model
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-5 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-8 text-center">
+                    <Sparkles className="mx-auto text-emerald-700" size={26} />
+                    <p className="mt-3 text-sm font-black">No 2D looks yet.</p>
+                    <p className="mt-1 text-sm font-semibold text-zinc-500">
+                      Build an outfit and generate your first wardrobe preview.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+              <PlanUsageCard
+                page="2d"
+                plan={planTier}
+                headlineStat={
+                  planTier === "pro"
+                    ? "Unlimited 2D looks"
+                    : `${used2D} / ${limit2D} 2D looks used today`
+                }
+                supportLine={
+                  planTier === "pro"
+                    ? "Pro plan active"
+                    : `${remaining2D} free look${remaining2D === 1 ? "" : "s"} remaining today`
+                }
+                note={
+                  planTier === "pro"
+                    ? "Your 2D generation is unlocked. Your plan stays active until you cancel."
+                    : undefined
+                }
+                ctaLabel="Upgrade for unlimited 2D looks"
+                onUpgrade={() => openUpgradeModal("2d_daily_limit")}
+                onManagePlan={openSettings}
+              />
+
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <button
+                  className="flex w-full items-center justify-between gap-3 text-left"
+                  onClick={() => setShowModelPreferences((current) => !current)}
+                  type="button"
+                >
+                  <span>
+                    <span className="block text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                      Model Preferences
+                    </span>
+                    <span className="mt-1 block text-xl font-black">
+                      Optional model details
+                    </span>
+                  </span>
+                  <span className="rounded-full border border-zinc-200 bg-[#f7faf6] px-3 py-1 text-xs font-black text-zinc-600">
+                    {showModelPreferences ? "Hide" : "Edit"}
+                  </span>
+                </button>
+                <p className="mt-2 text-sm font-semibold leading-6 text-zinc-500">
+                  Leave blank for a neutral fashion model. Only provided details are sent to generation prompts.
+                </p>
+
+                {showModelPreferences && (
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <input
+                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) =>
+                        setModelPreferences((current) => ({ ...current, age: event.target.value }))
+                      }
+                      placeholder="Age"
+                      value={modelPreferences.age}
+                    />
+                    <select
+                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) =>
+                        setProfile((current) => ({
+                          ...current,
+                          gender: event.target.value as Profile["gender"],
+                        }))
+                      }
+                      value={profile.gender}
+                    >
+                      <option>Woman</option>
+                      <option>Man</option>
+                    </select>
+                    <input
+                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) =>
+                        setProfile((current) => ({ ...current, height: event.target.value }))
+                      }
+                      placeholder="Height"
+                      value={profile.height}
+                    />
+                    <input
+                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) =>
+                        setProfile((current) => ({ ...current, weight: event.target.value }))
+                      }
+                      placeholder="Weight"
+                      value={profile.weight}
+                    />
+                    <input
+                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) =>
+                        setModelPreferences((current) => ({
+                          ...current,
+                          skinTone: event.target.value,
+                        }))
+                      }
+                      placeholder="Skin tone"
+                      value={modelPreferences.skinTone}
+                    />
+                    <select
+                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) =>
+                        setProfile((current) => ({
+                          ...current,
+                          ethnicity: event.target.value as Profile["ethnicity"],
+                        }))
+                      }
+                      value={profile.ethnicity}
+                    >
+                      {ethnicities.map((ethnicity) => (
+                        <option key={ethnicity}>{ethnicity}</option>
+                      ))}
+                    </select>
+                    <input
+                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) =>
+                        setModelPreferences((current) => ({
+                          ...current,
+                          bodyType: event.target.value,
+                        }))
+                      }
+                      placeholder="Body type / build"
+                      value={modelPreferences.bodyType}
+                    />
+                    <input
+                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) =>
+                        setModelPreferences((current) => ({
+                          ...current,
+                          hairStyle: event.target.value,
+                        }))
+                      }
+                      placeholder="Hair color / style"
+                      value={modelPreferences.hairStyle}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                  Style Notes
+                </p>
+                <textarea
+                  className="mt-3 min-h-[132px] w-full resize-none rounded-2xl border border-zinc-200 bg-[#f7faf6] p-4 text-sm font-bold outline-none transition focus:border-zinc-950"
+                  maxLength={meshyUserInputLimit}
+                  onChange={(event) => setClothingNotes(event.target.value.slice(0, meshyUserInputLimit))}
+                  placeholder="Describe the fit, color, occasion, or overall outfit idea..."
+                  value={clothingNotes}
+                />
+                <div className="mt-2 flex items-center justify-between text-xs font-bold text-zinc-500">
+                  <span>Used in 2D and 3D prompts.</span>
+                  <span>{clothingNotes.length} / {meshyUserInputLimit}</span>
+                </div>
+
+                <button
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-zinc-950 px-5 py-4 text-sm font-black text-white shadow-lg shadow-zinc-950/10 transition hover:bg-zinc-800 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={isGenerating}
+                  onClick={() => void generateTryOn()}
+                  type="button"
+                >
+                  <WandSparkles size={17} />
+                  {isGenerating ? "Generating 2D preview..." : "Generate 2D outfit preview"}
+                </button>
+                <p className="mt-2 text-center text-xs font-bold text-zinc-500">
+                  Generates a realistic full-body outfit preview optimized for 3D conversion.
+                </p>
+                {generationMessage && (
+                  <p className="mt-3 rounded-2xl bg-[#eef2ee] p-3 text-sm font-bold text-zinc-600">
+                    {generationMessage}
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                  Current Outfit
+                </p>
+                {currentOutfitItems.length ? (
+                  <div className="mt-4 space-y-3">
+                    {currentOutfitItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-[#f7faf6] p-3"
+                      >
+                        <img src={item.imageUrl} alt={item.name} className="h-14 w-14 rounded-xl object-cover" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-black">{item.name}</p>
+                          <p className="text-xs font-bold text-zinc-500">
+                            {item.category} · {formatBytes(item.fileSize)}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-4 text-sm font-bold text-zinc-500">
+                    Upload clothing references by category to build today&apos;s outfit.
+                  </p>
+                )}
+              </div>
+            </aside>
+          </section>
+        )}
+
+        {activePage === "studio3d" && (
+          <section className="grid flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
+            <div className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-sm">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-1">
+                <div>
+                  <p className="text-xs font-black uppercase tracking-[0.28em] text-emerald-700">
+                    3D Model Studio
+                  </p>
+                  <h1 className="mt-1 text-3xl font-black tracking-tight">
+                    View generated 3D wardrobe models.
+                  </h1>
+                </div>
+                <button
+                  className="rounded-xl bg-zinc-950 px-4 py-3 text-sm font-black text-white transition active:translate-y-px disabled:opacity-60"
+                  disabled={isGenerating3D || !generatedLooks[0]}
+                  onClick={() => void generate3DModel(generatedLooks[0])}
+                  type="button"
+                >
+                  Generate from latest 2D look
+                </button>
+              </div>
+              <div className="h-[calc(100vh-220px)] min-h-[520px] overflow-hidden rounded-2xl bg-zinc-950 max-lg:h-[620px]">
+                {active3DModelUrl ? (
+                  <InteractiveMannequin
+                    gender={profile.gender}
+                    generatedModelUrl={active3DModelUrl}
+                  />
+                ) : (
+                  <div className="grid h-full place-items-center bg-zinc-950 px-6 text-center text-white">
+                    <div className="max-w-sm">
+                      <Box className="mx-auto text-emerald-400" size={34} />
+                      <h2 className="mt-4 text-2xl font-black">
+                        Select a completed 3D model to view it here.
+                      </h2>
+                      <p className="mt-3 text-sm font-semibold leading-6 text-white/60">
+                        Completed 3D results open in this large viewer with orbit controls.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <aside className="space-y-4">
+              <PlanUsageCard
+                page="3d"
+                plan={planTier}
+                headlineStat={
+                  planTier === "pro"
+                    ? `${used3DDaily} / ${limit3DDaily} 3D models used today`
+                    : `${used3DWeekly} / ${limit3DWeekly} weekly 3D generation${limit3DWeekly === 1 ? "" : "s"} used`
+                }
+                supportLine={
+                  planTier === "pro"
+                    ? "Pro plan active"
+                    : used3DWeekly < limit3DWeekly
+                      ? "1 free 3D model per week"
+                      : undefined
+                }
+                note={
+                  planTier === "pro"
+                    ? used3DDaily >= limit3DDaily
+                      ? "You've used your 3 Pro 3D models today. Try again tomorrow."
+                      : "Pro includes 3 3D models per day."
+                    : used3DWeekly >= limit3DWeekly && gen3dCheck.nextResetAt
+                      ? `Your next free 3D generation unlocks ${gen3dCheck.nextResetAt.toLocaleString()}.`
+                      : "Free plan: 1 3D model per week."
+                }
+                ctaLabel="Upgrade for 3 3D models daily"
+                onUpgrade={() => openUpgradeModal("3d_weekly_limit")}
+                onManagePlan={openSettings}
+              />
+
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                  Queue
+                </p>
+                <h2 className="mt-1 text-2xl font-black">3D generation jobs</h2>
+                <p className="mt-2 text-sm font-semibold leading-6 text-zinc-600">
+                  3D jobs keep running while you browse the app. Finished models open in
+                  the viewer on this page.
+                </p>
+                {isGenerating3D && (
+                  <div className="mt-4 rounded-2xl bg-[#e9f3ec] p-4 text-sm font-black text-emerald-900">
+                    Your 3D model is generating. You can keep using the 2D Studio while it finishes.
+                  </div>
+                )}
+              </div>
+
+              {selected3DJob && (
+                <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                  <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                    Job details
+                  </p>
+                  <div className="mt-3 space-y-2 text-sm font-bold text-zinc-600">
+                    <p>Status: {selected3DJob.status}</p>
+                    <p>Type: 3D model</p>
+                    <p>Provider: 3D model provider</p>
+                  </div>
+                  {selected3DJob.sourceImageUrl && (
+                    <img
+                      src={selected3DJob.sourceImageUrl}
+                      alt="Source 2D look"
+                      className="mt-4 aspect-[4/5] w-full rounded-2xl border border-zinc-200 object-cover"
+                    />
+                  )}
+                  {selected3DJob.modelUrl && (
+                    <div className="mt-4 grid grid-cols-2 gap-2">
+                      <button
+                        className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                        onClick={() =>
+                          downloadAsset(selected3DJob.modelUrl || "", `${selected3DJob.id}.glb`)
+                        }
+                        type="button"
+                      >
+                        Download
+                      </button>
+                      <button
+                        className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                        onClick={() =>
+                          void shareAsset({
+                            id: selected3DJob.id,
+                            kind: "3d",
+                            modelUrl: selected3DJob.modelUrl,
+                            imageUrl: selected3DJob.sourceImageUrl,
+                            title: "My AI 3D wardrobe model",
+                            description:
+                              selected3DJob.prompt ||
+                              "A full-body 3D outfit model generated with Wardrobe AI.",
+                          })
+                        }
+                        type="button"
+                      >
+                        Share preview
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="max-h-[calc(100vh-320px)] space-y-3 overflow-y-auto pr-1 max-lg:max-h-none">
+                {threeDJobs.length ? (
+                  threeDJobs.map((job) => (
+                    <article
+                      key={job.id}
+                      className={`rounded-2xl border bg-white p-4 shadow-sm transition ${
+                        selected3DJob?.id === job.id
+                          ? "border-zinc-950"
+                          : "border-zinc-200 hover:border-zinc-300"
+                      }`}
+                    >
+                      <button
+                        className="w-full text-left"
+                        onClick={() => setSelected3DJobId(job.id)}
+                        type="button"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-black">3D outfit model</p>
+                            <p className="text-xs font-bold text-zinc-500">
+                              {new Date(job.createdAt).toLocaleString()}
+                            </p>
+                          </div>
+                          {renderStatusBadge(job.status)}
+                        </div>
+                        <p className="mt-3 text-sm font-semibold leading-5 text-zinc-600">
+                          {job.message}
+                        </p>
+                      </button>
+                      {job.modelUrl && (
+                        <div className="mt-4 grid grid-cols-2 gap-2">
+                          <button
+                            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                            onClick={() => downloadAsset(job.modelUrl || "", `${job.id}.glb`)}
+                            type="button"
+                          >
+                            Download
+                          </button>
+                          <button
+                            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                            onClick={() =>
+                              void shareAsset({
+                                id: job.id,
+                                kind: "3d",
+                                modelUrl: job.modelUrl,
+                                imageUrl: job.sourceImageUrl,
+                                title: "My AI 3D wardrobe model",
+                                description:
+                                  job.prompt ||
+                                  "A full-body 3D outfit model generated with Wardrobe AI.",
+                              })
+                            }
+                            type="button"
+                          >
+                            Share
+                          </button>
+                        </div>
+                      )}
+                      <p className="mt-3 text-[11px] font-black uppercase tracking-[0.18em] text-zinc-400">
+                        3D model job
+                      </p>
+                    </article>
+                  ))
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-6 text-center">
+                    <Box className="mx-auto text-emerald-700" size={24} />
+                    <p className="mt-3 text-sm font-black">No 3D jobs yet.</p>
+                    <p className="mt-1 text-sm font-semibold text-zinc-500">
+                      Generate from a completed 2D look or the current outfit.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </aside>
+          </section>
+        )}
+
+        {activePage === "closet" && (
+          <section className="space-y-5">
+            <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="text-xs font-black uppercase tracking-[0.28em] text-emerald-700">
+                    Virtual Closet
+                  </p>
+                  <h1 className="mt-2 text-4xl font-black tracking-tight">
+                    Reusable clothing library
+                  </h1>
+                  <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-zinc-600">
+                    Uploads are grouped by category. Free closet items are temporary and
+                    expire after the daily reset; Pro keeps items permanently until deleted.
+                  </p>
+                  {!userIsPaid && (
+                    <p className="mt-2 text-sm font-black text-emerald-800">
+                      Temporary mini closet resets {nextFreeResetTime.toLocaleString()}.
+                    </p>
+                  )}
+                </div>
+                <div className="min-w-[260px] rounded-2xl border border-zinc-200 bg-[#f7faf6] p-4">
+                  <div className="flex items-center justify-between text-sm font-black">
+                    <span>Storage</span>
+                    <span>{formatBytes(usedClosetBytes)} / 300 MB</span>
+                  </div>
+                  <div className="mt-3 h-3 overflow-hidden rounded-full bg-white">
+                    <div
+                      className="h-full rounded-full bg-emerald-500"
+                      style={{
+                        width: `${Math.min(100, (usedClosetBytes / closetStorageLimitBytes) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="mt-2 text-xs font-bold text-zinc-500">
+                    3 MB max per clothing upload.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <PlanUsageCard
+              page="closet"
+              plan={planTier}
+              headlineStat={
+                planTier === "pro"
+                  ? `${storageMbUsed} MB / ${storageMbLimit} MB used`
+                  : "Temporary mini closet"
+              }
+              supportLine={
+                planTier === "pro" ? "Permanent closet storage" : undefined
+              }
+              rows={
+                planTier === "pro"
+                  ? [
+                      {
+                        label: "Closet storage",
+                        used: storageMbUsed,
+                        limit: storageMbLimit,
+                        unit: "MB",
+                      },
+                    ]
+                  : closetCategoryRows
+              }
+              note={
+                planTier === "pro"
+                  ? "Your closet items stay saved until deleted."
+                  : "Free closet items reset every 24 hours · 3 MB max per clothing upload."
+              }
+              ctaLabel="Upgrade to save your closet"
+              onUpgrade={() => openUpgradeModal("save_outfit")}
+              onManagePlan={openSettings}
+            />
+
+            <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-2">
+                  {(["All", ...clothingCategories] as ClosetPageFilter[]).map((filter) => (
+                    <button
+                      key={filter}
+                      className={`rounded-xl border px-4 py-2 text-sm font-black transition active:translate-y-px ${
+                        activeClosetPageFilter === filter
+                          ? "border-zinc-950 bg-zinc-950 text-white"
+                          : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
+                      }`}
+                      onClick={() => setActiveClosetPageFilter(filter)}
+                      type="button"
+                    >
+                      {filter === "Top"
+                        ? "Tops"
+                        : filter === "Bottom"
+                          ? "Bottoms"
+                          : filter === "Layer"
+                            ? "Layers"
+                            : filter}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-sm font-bold text-zinc-500">
+                  {filteredClosetItems.length} item{filteredClosetItems.length === 1 ? "" : "s"} shown
+                </p>
+              </div>
+
+              {filteredClosetItems.length ? (
+                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                  {filteredClosetItems.map((item) => (
+                    <article
+                      key={item.id}
+                      className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#f7faf6] shadow-sm"
+                    >
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="aspect-square w-full object-cover"
+                      />
+                      <div className="space-y-3 p-4">
+                        <div>
+                          <p className="truncate text-sm font-black">{item.name}</p>
+                          <p className="mt-1 text-xs font-bold text-zinc-500">
+                            {item.category} · {formatBytes(item.fileSize)}
+                          </p>
+                          <p className="mt-1 text-xs font-bold text-zinc-500">
+                            Uploaded {new Date(item.createdAt || Date.now()).toLocaleDateString()}
+                          </p>
+                          {item.temporary ? (
+                            <p className="mt-2 rounded-full bg-emerald-100 px-2 py-1 text-center text-[11px] font-black text-emerald-800">
+                              Temporary · resets in 24h
+                            </p>
+                          ) : (
+                            <p className="mt-2 rounded-full bg-white px-2 py-1 text-center text-[11px] font-black text-zinc-500">
+                              Permanent closet item
+                            </p>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-[1fr_auto] gap-2">
+                          <button
+                            className="rounded-xl bg-zinc-950 px-3 py-2 text-xs font-black text-white transition active:translate-y-px"
+                            onClick={() => useClosetItem(item)}
+                            type="button"
+                          >
+                            Use in 2D Studio
+                          </button>
+                          <button
+                            aria-label={`Delete ${item.name}`}
+                            className="grid h-9 w-9 place-items-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition active:translate-y-px"
+                            onClick={() => deleteClosetItem(item.id)}
+                            type="button"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-5 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-10 text-center">
+                  <Sparkles className="mx-auto text-emerald-700" size={28} />
+                  <p className="mt-3 text-lg font-black">Your closet is empty.</p>
+                  <p className="mx-auto mt-2 max-w-md text-sm font-semibold leading-6 text-zinc-500">
+                    Upload clothing in the 2D Studio to start building your AI wardrobe.
+                  </p>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {activePage === "settings" && (
+          <section className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="space-y-5">
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <p className="text-xs font-black uppercase tracking-[0.28em] text-emerald-700">
+                  Settings
+                </p>
+                <h1 className="mt-2 text-4xl font-black tracking-tight">
+                  Account, billing, and model preferences.
+                </h1>
+              </div>
+
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <h2 className="text-2xl font-black">Account information</h2>
+                <div className="mt-4 grid gap-4 md:grid-cols-2">
+                  <label className="text-sm font-black">
+                    Name
+                    <input
+                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) => setProfile((current) => ({ ...current, name: event.target.value }))}
+                      value={profile.name}
+                    />
+                  </label>
+                  <label className="text-sm font-black">
+                    Email
+                    <input
+                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) => setProfile((current) => ({ ...current, email: event.target.value }))}
+                      value={profile.email}
+                    />
+                  </label>
+                </div>
+                <button
+                  className="mt-4 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm font-black transition active:translate-y-px"
+                  onClick={() => setShowProfile(true)}
+                  type="button"
+                >
+                  Change password / auth
+                </button>
+              </div>
+
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <h2 className="text-2xl font-black">Model preferences</h2>
+                <p className="mt-2 text-sm font-semibold leading-6 text-zinc-600">
+                  These details are optional and only included in prompts when you provide them.
+                </p>
+                <div className="mt-4 grid gap-4 md:grid-cols-2">
+                  <label className="text-sm font-black">
+                    Age
+                    <input
+                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) => setModelPreferences((current) => ({ ...current, age: event.target.value }))}
+                      placeholder="Optional"
+                      value={modelPreferences.age}
+                    />
+                  </label>
+                  <label className="text-sm font-black">
+                    Gender
+                    <select
+                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) => setProfile((current) => ({ ...current, gender: event.target.value as Profile["gender"] }))}
+                      value={profile.gender}
+                    >
+                      <option>Woman</option>
+                      <option>Man</option>
+                    </select>
+                  </label>
+                  <label className="text-sm font-black">
+                    Height
+                    <input
+                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) => setProfile((current) => ({ ...current, height: event.target.value }))}
+                      value={profile.height}
+                    />
+                  </label>
+                  <label className="text-sm font-black">
+                    Weight
+                    <input
+                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) => setProfile((current) => ({ ...current, weight: event.target.value }))}
+                      value={profile.weight}
+                    />
+                  </label>
+                  <label className="text-sm font-black">
+                    Skin tone
+                    <input
+                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) => setModelPreferences((current) => ({ ...current, skinTone: event.target.value }))}
+                      placeholder="Optional"
+                      value={modelPreferences.skinTone}
+                    />
+                  </label>
+                  <label className="text-sm font-black">
+                    Ethnicity / appearance
+                    <select
+                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) => setProfile((current) => ({ ...current, ethnicity: event.target.value as Profile["ethnicity"] }))}
+                      value={profile.ethnicity}
+                    >
+                      {ethnicities.map((ethnicity) => (
+                        <option key={ethnicity}>{ethnicity}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-sm font-black">
+                    Body type / build
+                    <input
+                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) => setModelPreferences((current) => ({ ...current, bodyType: event.target.value }))}
+                      placeholder="Optional"
+                      value={modelPreferences.bodyType}
+                    />
+                  </label>
+                  <label className="text-sm font-black">
+                    Hair color / style
+                    <input
+                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      onChange={(event) =>
+                        setModelPreferences((current) => ({
+                          ...current,
+                          hairStyle: event.target.value,
+                        }))
+                      }
+                      placeholder="Optional"
+                      value={modelPreferences.hairStyle}
+                    />
+                  </label>
+                  <label className="text-sm font-black md:col-span-2">
+                    General style / aesthetic
+                    <input
+                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      maxLength={meshyUserInputLimit}
+                      onChange={(event) =>
+                        setModelPreferences((current) => ({
+                          ...current,
+                          styleAesthetic: event.target.value.slice(0, meshyUserInputLimit),
+                        }))
+                      }
+                      placeholder="Minimal, streetwear, summer, luxury casual..."
+                      value={modelPreferences.styleAesthetic}
+                    />
+                  </label>
+                </div>
+                <button
+                  className="mt-5 rounded-2xl bg-zinc-950 px-5 py-3 text-sm font-black text-white transition active:translate-y-px"
+                  onClick={() => void saveProfile()}
+                  type="button"
+                >
+                  Save settings
+                </button>
+              </div>
+            </div>
+
+            <aside className="space-y-5">
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <h2 className="text-2xl font-black">Billing</h2>
+                <div className="mt-4 rounded-2xl bg-[#f7faf6] p-4">
+                  <p className="text-sm font-black">Current plan</p>
+                  <p className="mt-1 text-3xl font-black">{planLabel}</p>
+                  <p className="mt-2 text-sm font-semibold text-zinc-600">
+                    {isPremium
+                      ? "Paid users get unlimited 2D generations and 3 3D generations per day."
+                      : "Free users get 3 2D generations daily and 1 3D generation weekly."}
+                  </p>
+                  <div className="mt-4 grid grid-cols-2 gap-2">
+                    <div className="rounded-xl bg-white p-3">
+                      <p className="text-xs font-black text-zinc-500">Weekly</p>
+                      <p className="mt-1 text-lg font-black">$4.99/week</p>
+                    </div>
+                    <div className="rounded-xl border border-emerald-300 bg-white p-3">
+                      <p className="text-xs font-black text-emerald-700">Monthly</p>
+                      <p className="mt-1 text-lg font-black">$17.99/month</p>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  className="mt-4 w-full rounded-2xl bg-zinc-950 px-5 py-3 text-sm font-black text-white transition active:translate-y-px"
+                  onClick={() => openUpgradeModal("save_outfit")}
+                  type="button"
+                >
+                  {isPremium ? "Manage plan" : "Manage billing"}
+                </button>
+                <div className="mt-3 rounded-xl border border-dashed border-zinc-300 bg-[#f7faf6] p-3">
+                  <p className="text-xs font-black text-zinc-700">
+                    Payments are not connected yet.
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-zinc-500">
+                    Subscriptions open soon. You won&apos;t be charged today.
+                  </p>
+                </div>
+                {devProAvailable && (
+                  <button
+                    className="mt-3 w-full rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3 text-sm font-black text-amber-800 transition active:translate-y-px"
+                    onClick={toggleDevPro}
+                    type="button"
+                  >
+                    Dev: {isPremium ? "Disable" : "Enable"} Pro (local only)
+                  </button>
+                )}
+              </div>
+
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <h2 className="text-2xl font-black">Usage</h2>
+                <div className="mt-4 grid gap-3 text-sm font-bold text-zinc-600">
+                  <div className="rounded-2xl bg-[#f7faf6] p-4">
+                    <p className="text-xs font-black uppercase tracking-[0.18em] text-zinc-500">
+                      2D today
+                    </p>
+                    <p className="mt-1 text-2xl font-black text-zinc-950">
+                      {userIsPaid ? "Unlimited" : `${planUsage.twoDGenerationCountForDate} / 3`}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-[#f7faf6] p-4">
+                    <p className="text-xs font-black uppercase tracking-[0.18em] text-zinc-500">
+                      3D {userIsPaid ? "today" : "this week"}
+                    </p>
+                    <p className="mt-1 text-2xl font-black text-zinc-950">
+                      {userIsPaid
+                        ? `${planUsage.paid3DGenerationCountForDate} / 3`
+                        : `${planUsage.free3DGenerationCountForWeek} / 1`}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-[#f7faf6] p-4">
+                    <p className="text-xs font-black uppercase tracking-[0.18em] text-zinc-500">
+                      Closet storage
+                    </p>
+                    <p className="mt-1 text-2xl font-black text-zinc-950">
+                      {formatBytes(usedClosetBytes)} / 300 MB
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </section>
+        )}
+      </div>
+    </main>
+  );
+
+  /*
   return (
     <main className="min-h-screen bg-[#eef2ee] text-zinc-950">
       {showProfile && (
@@ -1435,9 +3584,9 @@ export default function Home() {
             </div>
             <div>
               <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                Wardrobe AI
+                Virtual wardrobe
               </p>
-              <h1 className="text-2xl font-black tracking-normal">Try-on studio</h1>
+              <h1 className="text-2xl font-black tracking-normal">AI model try-on studio</h1>
             </div>
           </div>
 
@@ -1468,7 +3617,7 @@ export default function Home() {
           </div>
         </header>
 
-        <div className="grid min-h-0 flex-1 gap-4 py-3 xl:grid-cols-[minmax(0,1fr)_380px] max-xl:overflow-auto max-xl:pb-6">
+        <div className="grid min-h-0 flex-1 gap-4 py-3 xl:grid-cols-[minmax(0,0.95fr)_440px] max-xl:overflow-auto max-xl:pb-6">
           <section className="relative min-h-0 overflow-hidden rounded-xl bg-zinc-950 shadow-2xl shadow-zinc-950/20 max-xl:min-h-[620px] max-md:min-h-[520px]">
             <div className="absolute inset-0 runway-surface" />
             <div className="relative flex h-full min-h-0 flex-col">
@@ -1478,7 +3627,10 @@ export default function Home() {
                   {(["Woman", "Man"] as const).map((gender) => (
                     <button
                       key={gender}
-                      onClick={() => setProfile({ ...profile, gender })}
+                      onClick={() => {
+                        setProfile({ ...profile, gender });
+                        setGeneratedModelUrl("");
+                      }}
                       className={`rounded-md border px-3 py-2 text-xs font-black transition active:translate-y-1 active:shadow-inner ${
                         profile.gender === gender
                           ? "border-emerald-300 bg-emerald-300 text-zinc-950"
@@ -1491,7 +3643,10 @@ export default function Home() {
                 </div>
               </div>
 
-              <InteractiveMannequin gender={profile.gender} />
+              <InteractiveMannequin
+                generatedModelUrl={generatedModelUrl}
+                gender={profile.gender}
+              />
             </div>
           </section>
 
@@ -1543,26 +3698,94 @@ export default function Home() {
                 >
                   Choose from closet
                 </button>
+                <div className="mt-3 rounded-lg border border-zinc-200 bg-white p-3">
+                  <button
+                    onClick={handleSaveToCloset}
+                    className="flex h-11 w-full items-center justify-center rounded-md border border-zinc-200 bg-white px-3 text-sm font-black text-zinc-900 shadow-sm hover:bg-zinc-50 active:translate-y-1 active:shadow-inner"
+                  >
+                    Save to closet
+                  </button>
+                  <p className="mt-2 text-xs font-bold leading-5 text-zinc-500">
+                    Saving clothing for future reuse requires premium.
+                  </p>
+                </div>
               </div>
 
-              {Object.values(outfit).length > 0 && (
-                <div className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 p-2 text-xs font-bold leading-5 text-zinc-600">
-                  {Object.values(outfit)
-                    .map((item) => `${item.category}: ${item.name}`)
-                    .join(" · ")}
-                </div>
-              )}
+              <CurrentOutfitReferences items={Object.values(outfit)} />
 
               <div className="mt-4">
-                <label className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
-                  Clothing notes
-                </label>
-              <textarea
-                value={clothingNotes}
-                onChange={(event) => setClothingNotes(event.target.value)}
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
+                    Clothing notes
+                  </label>
+                  <span className="text-[11px] font-black text-zinc-400">
+                    {clothingNotes.length} / {meshyUserInputLimit}
+                  </span>
+                </div>
+                <textarea
+                  value={clothingNotes}
+                  maxLength={meshyUserInputLimit}
+                  onChange={(event) =>
+                    setClothingNotes(event.target.value.slice(0, meshyUserInputLimit))
+                  }
                   className="mt-2 min-h-20 w-full resize-none rounded-md border border-zinc-200 bg-zinc-50 px-3 py-3 text-sm font-semibold outline-none transition focus:border-zinc-950 focus:bg-white"
                   placeholder="Describe the item, fit, color, or outfit idea..."
-              />
+                />
+              </div>
+
+              <div className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
+                <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
+                  Model preferences
+                </p>
+                <p className="mt-1 text-xs font-bold leading-5 text-zinc-500">
+                  Optional: customize the AI model. Leave blank for a neutral fashion model.
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <input
+                    value={modelPreferences.bodyType}
+                    onChange={(event) =>
+                      setModelPreferences((current) => ({
+                        ...current,
+                        bodyType: event.target.value.slice(0, 80),
+                      }))
+                    }
+                    className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-xs font-bold outline-none focus:border-zinc-950"
+                    placeholder="Body build"
+                  />
+                  <input
+                    value={modelPreferences.hairStyle}
+                    onChange={(event) =>
+                      setModelPreferences((current) => ({
+                        ...current,
+                        hairStyle: event.target.value.slice(0, 80),
+                      }))
+                    }
+                    className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-xs font-bold outline-none focus:border-zinc-950"
+                    placeholder="Hair"
+                  />
+                  <input
+                    value={modelPreferences.skinTone}
+                    onChange={(event) =>
+                      setModelPreferences((current) => ({
+                        ...current,
+                        skinTone: event.target.value.slice(0, 80),
+                      }))
+                    }
+                    className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-xs font-bold outline-none focus:border-zinc-950"
+                    placeholder="Skin tone"
+                  />
+                  <input
+                    value={modelPreferences.styleAesthetic}
+                    onChange={(event) =>
+                      setModelPreferences((current) => ({
+                        ...current,
+                        styleAesthetic: event.target.value.slice(0, 120),
+                      }))
+                    }
+                    className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-xs font-bold outline-none focus:border-zinc-950"
+                    placeholder="Style aesthetic"
+                  />
+                </div>
               </div>
 
               <button
@@ -1575,7 +3798,7 @@ export default function Home() {
               </button>
 
               <button
-                onClick={generate3DModel}
+                onClick={() => void generate3DModel()}
                 disabled={isGenerating3D}
                 className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-md border border-zinc-200 bg-white px-3 text-sm font-black text-zinc-900 shadow-sm hover:bg-zinc-50 active:translate-y-1 active:shadow-inner disabled:cursor-wait disabled:opacity-70"
               >
@@ -1585,18 +3808,6 @@ export default function Home() {
               <p className="mt-2 text-xs font-bold leading-5 text-zinc-500">
                 Virtual try-on creates a rendered wardrobe preview. The 3D outfit model creates a rotatable full-body result.
               </p>
-
-              <div className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                <button
-                  onClick={handleSaveToCloset}
-                  className="flex h-11 w-full items-center justify-center rounded-md border border-zinc-200 bg-white px-3 text-sm font-black text-zinc-900 shadow-sm hover:bg-zinc-50 active:translate-y-1 active:shadow-inner"
-                >
-                  Save to closet
-                </button>
-                <p className="mt-2 text-xs font-bold leading-5 text-zinc-500">
-                  Saving clothing for future reuse requires premium.
-                </p>
-              </div>
 
               {generationMessage && (
                 <p className="mt-2 rounded-lg bg-zinc-50 p-2 text-xs font-bold leading-5 text-zinc-600">
@@ -1612,38 +3823,7 @@ export default function Home() {
                 />
               )}
 
-              {generatedModelUrl && (
-                <div className="mt-2 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-950">
-                  <model-viewer
-                    src={generatedModelUrl}
-                    camera-controls
-                    auto-rotate
-                    interaction-prompt="none"
-                    shadow-intensity="1"
-                    exposure="0.9"
-                    className="h-80 max-h-[34vh] w-full bg-zinc-950"
-                  />
-                </div>
-              )}
             </section>
-            <section className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs font-bold leading-5 text-zinc-500">
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-zinc-500">
-                Model source
-              </p>
-              <a
-                href={mannequinModels[profile.gender].sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-2 block text-sm font-black text-zinc-950 underline-offset-4 hover:underline"
-              >
-                {mannequinModels[profile.gender].name}
-              </a>
-              <p>
-                By {mannequinModels[profile.gender].author} on Sketchfab.{" "}
-                {mannequinModels[profile.gender].credit}.
-              </p>
-            </section>
-
             <section className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
               <p className="text-xs font-black uppercase tracking-[0.18em] text-zinc-500">
                 Stylist
@@ -1669,9 +3849,28 @@ export default function Home() {
                 </button>
               )}
             </section>
+
+            <section className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-[11px] font-bold leading-4 text-zinc-500">
+              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-400">
+                Model source
+              </p>
+              <a
+                href={mannequinModels[profile.gender].sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline text-xs font-black text-zinc-700 underline-offset-4 hover:underline"
+              >
+                {mannequinModels[profile.gender].name}
+              </a>
+              <p className="mt-1">
+                By {mannequinModels[profile.gender].author} on Sketchfab.{" "}
+                {mannequinModels[profile.gender].credit}.
+              </p>
+            </section>
           </aside>
         </div>
       </div>
     </main>
   );
+  */
 }

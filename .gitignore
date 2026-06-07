@@ -37,6 +37,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# local agent/editor config + scratch files
+.claude/
+_sharptest.mjs
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
