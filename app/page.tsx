@@ -61,6 +61,7 @@ import {
 } from "@/lib/job-storage";
 import { buildSharePath, type ShareKind } from "@/lib/share-link";
 import { PlanUsageCard } from "@/app/components/PlanCards";
+import ModelViewer3D, { type ModelViewerStatus } from "@/app/components/ModelViewer3D";
 
 type Profile = {
   name: string;
@@ -250,6 +251,7 @@ type ThreeDJob = {
   message: string;
   modelUrl?: string;
   resultModelFormat?: string;
+  resultThumbnailUrl?: string;
   tripoTaskId?: string;
   prompt?: string;
   provider: "meshy" | "tripo" | "openai" | "other";
@@ -332,6 +334,7 @@ function toPersistedThreeDJob(job: ThreeDJob): ThreeDJob {
     message: job.message,
     modelUrl: persistableUrl(job.modelUrl),
     resultModelFormat: job.resultModelFormat,
+    resultThumbnailUrl: persistableUrl(job.resultThumbnailUrl),
     tripoTaskId: job.tripoTaskId,
     prompt: job.prompt,
     provider: job.provider,
@@ -427,10 +430,6 @@ function mapClosetRow(row: ClosetRow): OutfitItem {
     name: row.name,
     storagePath: row.storage_path || undefined,
   };
-}
-
-function keepOneItemPerCategory(items: OutfitItem[]) {
-  return items;
 }
 
 function getSketchfabEmbedUrl(uid: string) {
@@ -1226,6 +1225,14 @@ function CurrentOutfitReferences({ items }: { items: OutfitItem[] }) {
   );
 }
 
+// Tripo serves models from signed, no-CORS CloudFront URLs the browser can't
+// fetch directly — route them through our same-origin proxy so the viewer loads.
+function proxiedModelUrl(url?: string): string {
+  if (!url) return "";
+  if (url.startsWith("data:") || url.startsWith("blob:") || url.startsWith("/")) return url;
+  return `/api/3d/model?u=${encodeURIComponent(url)}`;
+}
+
 function InteractiveMannequin({
   generatedModelUrl,
   gender,
@@ -1236,23 +1243,30 @@ function InteractiveMannequin({
   const model = mannequinModels[gender];
   const embedUrl = getSketchfabEmbedUrl(model.uid);
   const hasGeneratedModel = Boolean(generatedModelUrl);
+  const [status, setStatus] = useState<ModelViewerStatus>("idle");
+
+  // The caption now reflects the REAL load state, never a false "loaded".
+  const caption = !hasGeneratedModel
+    ? "Drag inside the viewer to rotate. The default mannequin is shown until you generate a model."
+    : status === "loaded"
+      ? "Generated model loaded. Drag inside the viewer to rotate and inspect it."
+      : status === "error"
+        ? "3D model could not be loaded. Check the model URL or file format."
+        : status === "unsupported"
+          ? "3D model format is not supported by the viewer."
+          : "Loading generated 3D model…";
 
   return (
     <div className="relative h-full min-h-0 overflow-hidden">
       <div className="absolute inset-0 studio-grid opacity-60" />
       <div className="relative z-10 h-full min-h-0">
         {hasGeneratedModel ? (
-          <model-viewer
+          <ModelViewer3D
             key={generatedModelUrl}
-            src={generatedModelUrl}
-            camera-controls
-            auto-rotate
-            interaction-prompt="none"
-            shadow-intensity="1"
-            exposure="0.9"
-            bounds="tight"
-            camera-orbit="0deg 72deg auto"
-            className="h-full min-h-0 w-full bg-transparent"
+            src={proxiedModelUrl(generatedModelUrl)}
+            interactive
+            onStatusChange={setStatus}
+            className="h-full min-h-0 w-full"
           />
         ) : (
           <div
@@ -1271,9 +1285,7 @@ function InteractiveMannequin({
         )}
       </div>
       <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 w-[min(92%,720px)] -translate-x-1/2 rounded-full border border-white/12 bg-zinc-950/70 px-4 py-2 text-center text-xs font-black text-white/75 backdrop-blur">
-        {hasGeneratedModel
-          ? "Generated model loaded. Drag inside the viewer to rotate and inspect it."
-          : "Drag inside the viewer to rotate. The stop and viewer controls are hidden for demo safety."}
+        {caption}
       </div>
     </div>
   );
@@ -1622,6 +1634,24 @@ export default function Home() {
         }
       }
 
+      if (process.env.NODE_ENV !== "production") {
+        console.log("[wardrobe] hydrate restored ←", {
+          storage: "IndexedDB",
+          closetItems: storedCloset.length,
+          closetByCategory: (storedCloset as OutfitItem[]).reduce<Record<string, number>>(
+            (m, i) => {
+              const k = (i.category || "?").toLowerCase();
+              m[k] = (m[k] || 0) + 1;
+              return m;
+            },
+            {}
+          ),
+          currentOutfitCategories: Object.keys(storedOutfit || {}),
+          looks: storedLooks.length,
+          threeDJobs: savedThreeDJobs.length,
+        });
+      }
+
       // Mark hydrated only after state has been seeded, so the persistence
       // effects below cannot overwrite storage with the empty initial state.
       hydratedRef.current = true;
@@ -1762,12 +1792,34 @@ export default function Home() {
               String((row as ClosetRow).storage_path || "").startsWith(`${currentAuthUser.id}/`)
             )
           : response.data;
-        setClosetItems(
-          keepOneItemPerCategory(
-            (rows as ClosetRow[]).map((row: ClosetRow) => mapClosetRow(row))
-          )
-        );
-        setClosetMessage("Closet loaded from Supabase.");
+        const supItems = (rows as ClosetRow[]).map((row: ClosetRow) => mapClosetRow(row));
+        // MERGE, never replace. Uploaded clothing lives in IndexedDB (data URLs)
+        // and was already restored on load; Supabase rows are the cross-device
+        // saved subset. Blindly calling setClosetItems(supItems) wiped local
+        // uploads on every refresh (empty/partial Supabase => lost closet).
+        // Keep all local items, then add Supabase-only items, deduped by id and
+        // by category+name so a saved item never appears twice.
+        setClosetItems((local) => {
+          const seen = new Set<string>();
+          const contentKey = (i: OutfitItem) =>
+            `${(i.category || "").toLowerCase()}|${(i.name || "").toLowerCase()}`;
+          const merged: OutfitItem[] = [];
+          for (const item of [...local, ...supItems]) {
+            if (seen.has(item.id) || seen.has(contentKey(item))) continue;
+            seen.add(item.id);
+            seen.add(contentKey(item));
+            merged.push(item);
+          }
+          if (process.env.NODE_ENV !== "production") {
+            console.log("[wardrobe] closet merge ←", {
+              localCount: local.length,
+              supabaseCount: supItems.length,
+              mergedCount: merged.length,
+            });
+          }
+          return merged;
+        });
+        if (supItems.length) setClosetMessage("Closet synced from Supabase.");
       }
     }
 
@@ -1987,6 +2039,14 @@ export default function Home() {
   ) {
     const file = files?.[0];
     if (!file) return;
+
+    // Only accept real web image types (jpg/png/webp). `accept="image/*"` on the
+    // input is a hint a user can bypass, so enforce it here too.
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    if (file.type && !allowedTypes.includes(file.type.toLowerCase())) {
+      setGenerationMessage("Unsupported image type. Upload a JPG, PNG, or WEBP file.");
+      return;
+    }
 
     const uploadCheck = canUploadClothing(planUser, category, file, visibleClosetItems);
     if (!uploadCheck.allowed) {
@@ -2413,6 +2473,7 @@ export default function Home() {
       status: ThreeDJob["status"];
       resultModelUrl?: string;
       resultModelFormat?: string;
+      thumbnailUrl?: string;
       error?: string;
     }
   ) {
@@ -2425,6 +2486,7 @@ export default function Home() {
         status: "completed",
         modelUrl: update.resultModelUrl,
         modelFormat: update.resultModelFormat,
+        thumbnailUrl: update.thumbnailUrl,
       });
       return;
     }
@@ -2465,6 +2527,7 @@ export default function Home() {
       status: "completed" | "failed";
       modelUrl?: string;
       modelFormat?: string;
+      thumbnailUrl?: string;
       error?: string;
     }
   ) {
@@ -2478,6 +2541,7 @@ export default function Home() {
               completedAt,
               modelUrl: result.modelUrl || job.modelUrl,
               resultModelFormat: result.modelFormat || job.resultModelFormat,
+              resultThumbnailUrl: result.thumbnailUrl || job.resultThumbnailUrl,
               error: result.status === "failed" ? result.error : undefined,
               message:
                 result.status === "completed"
@@ -2546,6 +2610,7 @@ export default function Home() {
           status: ThreeDJob["status"];
           resultModelUrl?: string;
           resultModelFormat?: string;
+          thumbnailUrl?: string;
           error?: string;
         };
       };
@@ -3363,13 +3428,43 @@ export default function Home() {
                       </p>
                     ) : null}
                   </div>
-                  {selected3DJob.sourceImageUrl && (
-                    <img
-                      src={selected3DJob.sourceImageUrl}
-                      alt="Source 2D look"
-                      className="mt-4 aspect-[4/5] w-full rounded-2xl border border-zinc-200 object-cover"
-                    />
-                  )}
+                  {/* Mini preview: completed → 3D screenshot (lightest) or a
+                      non-interactive mini viewer; generating → source 2D look;
+                      failed → error; otherwise a clean placeholder. The big
+                      rotatable viewer stays the only interactive one. */}
+                  <div className="mt-4 aspect-[4/5] w-full overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950">
+                    {selected3DJob.status === "completed" && selected3DJob.resultThumbnailUrl ? (
+                      <img
+                        src={selected3DJob.resultThumbnailUrl}
+                        alt="3D model preview"
+                        className="h-full w-full object-contain"
+                      />
+                    ) : selected3DJob.status === "completed" && selected3DJob.modelUrl ? (
+                      <ModelViewer3D
+                        key={`mini-${selected3DJob.id}`}
+                        src={proxiedModelUrl(selected3DJob.modelUrl)}
+                        interactive={false}
+                        className="h-full w-full"
+                      />
+                    ) : selected3DJob.status === "failed" ? (
+                      <div className="grid h-full place-items-center px-4 text-center text-xs font-black text-white/70">
+                        3D generation failed.
+                      </div>
+                    ) : selected3DJob.sourceImageUrl &&
+                      (selected3DJob.status === "generating" ||
+                        selected3DJob.status === "queued" ||
+                        selected3DJob.status === "texturing") ? (
+                      <img
+                        src={selected3DJob.sourceImageUrl}
+                        alt="Source 2D look (generating)"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="grid h-full place-items-center px-4 text-center text-xs font-black text-white/70">
+                        3D preview unavailable
+                      </div>
+                    )}
+                  </div>
                   {selected3DJob.modelUrl && (
                     <div className="mt-4 grid grid-cols-2 gap-2">
                       <button
