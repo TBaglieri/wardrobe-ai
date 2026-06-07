@@ -244,6 +244,8 @@ type Generated2DLook = {
   // (Top/Bottom = applied; Shoes/Layer/Accessories = best-effort, metadata-only).
   tryOnTaskId?: string;
   categorySupport?: Record<string, string>;
+  // Enriched best-effort guidance from supporting items (shoes/layer/accessories).
+  styleGuidance?: string;
 };
 
 type ThreeDJob = {
@@ -1259,9 +1261,28 @@ function formatCategorySupport(support?: Record<string, string>): string {
     .filter(([, s]) => s === "best_effort")
     .map(([c]) => c);
   const parts: string[] = [];
-  if (applied.length) parts.push(`Applied: ${applied.join(", ")}`);
-  if (limited.length) parts.push(`Limited: ${limited.join(", ")}`);
+  if (applied.length) parts.push(`Direct: ${applied.join(", ")}`);
+  if (limited.length) parts.push(`Style guidance: ${limited.join(", ")}`);
   return parts.join(" · ");
+}
+
+// Best-effort style guidance from supporting items (shoes/layer/accessories) that
+// Kling try-on cannot apply directly. Stored as metadata + reusable by a future
+// second-stage editor / provider; the current Kling endpoint has no text field.
+function buildSupportingItemNotes(outfit: Record<string, OutfitItem>): string {
+  const parts: string[] = [];
+  const shoes = outfit["Shoes"]?.name;
+  const layer = outfit["Layer"]?.name;
+  const accessories = outfit["Accessories"]?.name;
+  if (shoes) parts.push(`include shoes similar to ${shoes}`);
+  if (layer) parts.push(`include a layer similar to ${layer} if compatible with the outfit`);
+  if (accessories) parts.push(`include accessories similar to ${accessories} if possible`);
+  return parts.join("; ");
+}
+
+// Top/Bottom are direct Kling try-on inputs; the rest are best-effort guidance.
+function isDirectTryOnCategory(category: string): boolean {
+  return category === "Top" || category === "Bottom";
 }
 
 // Stable per-browser guest id for durable storage paths (guests have no user id).
@@ -2411,6 +2432,7 @@ export default function Home() {
         prompt: payload.prompt,
         tryOnTaskId: payload.taskId,
         categorySupport: payload.meta?.categorySupport,
+        styleGuidance: buildSupportingItemNotes(outfit) || undefined,
       };
       setGeneratedLooks((current) => [look, ...current]);
       record2DGeneration(planUser);
@@ -2950,6 +2972,15 @@ export default function Home() {
     }
   }
 
+  function clearOutfitCategory(category: ClothingCategory) {
+    setOutfit((current) => {
+      if (!current[category]) return current;
+      const next = { ...current };
+      delete next[category];
+      return next;
+    });
+  }
+
   function deleteClosetItem(itemId: string) {
     setClosetItems((current) => current.filter((item) => item.id !== itemId));
     // A deleted item must also leave the current outfit + selection so it can't
@@ -3207,6 +3238,15 @@ export default function Home() {
                           {item ? "Selected" : "Open"}
                         </span>
                       </div>
+                      <span
+                        className={`mt-2 inline-block rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] ${
+                          isDirectTryOnCategory(category)
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {isDirectTryOnCategory(category) ? "Direct try-on capable" : "Style guidance"}
+                      </span>
                       {!userIsPaid && (
                         <p className="mt-2 text-xs font-bold text-zinc-500">
                           {uploadCount} / {freeUploadLimitPerCategory} free {category.toLowerCase()} uploads used today
@@ -3498,6 +3538,114 @@ export default function Home() {
                 )}
               </div>
 
+              {/* Direct try-on inputs (the two images Kling actually applies) plus
+                  supporting items shown honestly as best-effort style guidance. */}
+              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+                <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                  Direct Try-On Inputs
+                </p>
+                <p className="mt-1 text-sm font-semibold leading-6 text-zinc-600">
+                  Kling virtual try-on uses two clothing images directly. Choose the two
+                  items you want the model to follow most closely.
+                </p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {(
+                    [
+                      { slot: "Input 1 · Upper / Top", category: "Top" as ClothingCategory },
+                      { slot: "Input 2 · Lower / Bottom", category: "Bottom" as ClothingCategory },
+                    ]
+                  ).map(({ slot, category }) => {
+                    const item = outfit[category];
+                    return (
+                      <div key={category} className="rounded-2xl border border-zinc-200 bg-[#f7faf6] p-3">
+                        <p className="text-[11px] font-black uppercase tracking-[0.14em] text-emerald-800">
+                          {slot}
+                        </p>
+                        {item ? (
+                          <div className="mt-2 flex items-center gap-3">
+                            <img
+                              src={item.imageUrl}
+                              alt={item.name}
+                              className="h-14 w-14 rounded-lg object-cover"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-black">{item.name}</p>
+                              <p className="text-xs font-bold text-zinc-500">{category}</p>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="mt-2 text-xs font-bold text-zinc-500">
+                            No {category.toLowerCase()} selected yet.
+                          </p>
+                        )}
+                        <div className="mt-3 flex gap-2">
+                          <button
+                            className="flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition hover:border-zinc-300 active:translate-y-px"
+                            onClick={() => setSelectedCategory(category)}
+                            type="button"
+                          >
+                            {item ? "Change" : "Select"}
+                          </button>
+                          {item && (
+                            <button
+                              className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition hover:border-zinc-300 active:translate-y-px"
+                              onClick={() => clearOutfitCategory(category)}
+                              type="button"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {(outfit["Shoes"] || outfit["Layer"] || outfit["Accessories"]) && (
+                  <div className="mt-5">
+                    <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                      Supporting Style Items
+                    </p>
+                    <p className="mt-1 text-xs font-semibold leading-5 text-zinc-500">
+                      Shoes, layers, and accessories are included as style guidance for now.
+                      They are not guaranteed exact image transfers with the current try-on model.
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {(["Shoes", "Layer", "Accessories"] as ClothingCategory[]).map((category) => {
+                        const item = outfit[category];
+                        if (!item) return null;
+                        return (
+                          <div
+                            key={category}
+                            className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2"
+                          >
+                            <img src={item.imageUrl} alt={item.name} className="h-9 w-9 rounded object-cover" />
+                            <div className="min-w-0">
+                              <p className="max-w-[140px] truncate text-xs font-black">{item.name}</p>
+                              <p className="text-[10px] font-black uppercase tracking-[0.12em] text-amber-700">
+                                {category} · Best-effort
+                              </p>
+                            </div>
+                            <button
+                              aria-label={`Remove ${category}`}
+                              className="ml-1 rounded-lg px-1.5 text-sm font-black text-amber-700 transition hover:text-amber-900"
+                              onClick={() => clearOutfitCategory(category)}
+                              type="button"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-3 text-[11px] font-semibold text-zinc-500">
+                      Kling currently supports direct try-on for upper and lower garments.
+                      Shoes, layers, and accessories are included through style notes.
+                    </p>
+                  </div>
+                )}
+              </div>
+
               <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
                 <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
                   Style Notes
@@ -3510,7 +3658,7 @@ export default function Home() {
                   value={clothingNotes}
                 />
                 <div className="mt-2 flex items-center justify-between text-xs font-bold text-zinc-500">
-                  <span>Used in 2D and 3D prompts.</span>
+                  <span>Style guidance — auto-enriched with your supporting items.</span>
                   <span>{clothingNotes.length} / {userInputCharLimit}</span>
                 </div>
 
@@ -3524,7 +3672,8 @@ export default function Home() {
                   {isGenerating ? "Generating 2D preview..." : "Generate 2D outfit preview"}
                 </button>
                 <p className="mt-2 text-center text-xs font-bold text-zinc-500">
-                  Generates a realistic full-body outfit preview optimized for 3D conversion.
+                  Top + Bottom go to Kling virtual try-on directly; shoes, layers &
+                  accessories are added as best-effort style guidance.
                 </p>
                 {generationMessage && (
                   <p className="mt-3 rounded-2xl bg-[#eef2ee] p-3 text-sm font-bold text-zinc-600">
