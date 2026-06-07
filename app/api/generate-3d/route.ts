@@ -15,8 +15,11 @@ import {
 } from "@/lib/tripo-client";
 
 export const runtime = "nodejs";
-// 3D reconstruction takes a while. Hosts cap this (Vercel: 60s hobby / 300s pro);
-// the poll timeout below stays just under maxDuration so we fail cleanly, never hang.
+// TODO(3d-timeout): Tripo image-to-3D takes ~1-3 min. This requests up to 300s and the
+// poll timeout below stays just under it so we fail cleanly, never hang. BUT Vercel Hobby
+// caps serverless functions at 60s, so 3D times out there. For production either use
+// Vercel Pro (300s) OR refactor to async: return the Tripo task_id immediately and poll
+// for completion from the client. 2D (/api/try-on) is fast and unaffected. See README.
 export const maxDuration = 300;
 
 type ClothingItem = {
