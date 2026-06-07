@@ -88,7 +88,7 @@ const freeUploadLimitPerCategory = planLimits.freeUploadsPerCategory;
 const userInputCharLimit = 400;
 const maxClothingUploadBytes = planLimits.maxUploadBytes;
 const closetStorageLimitBytes = planLimits.closetStorageBytes;
-const quick2DProvider = "tripo";
+const quick2DProvider = "kling-piapi";
 const threeDProvider = "tripo";
 
 // Async 3D polling: statuses still "in progress", and when to give up on a job
@@ -261,7 +261,7 @@ type ThreeDJob = {
   durableModelStoredAt?: string;
   tripoTaskId?: string;
   prompt?: string;
-  provider: "meshy" | "tripo" | "openai" | "other";
+  provider: "meshy" | "tripo" | "openai" | "kling-piapi" | "other";
   sourceImageUrl?: string;
   // Preserved source-of-truth metadata from the originating 2D look so the 3D
   // job can never be confused with a different/older look or default outfit.
@@ -284,7 +284,7 @@ type GenerationJob = {
   inputImageUrl?: string;
   outfitItems: Record<string, OutfitItem>;
   prompt: string;
-  provider: "meshy" | "tripo" | "openai" | "other";
+  provider: "meshy" | "tripo" | "openai" | "kling-piapi" | "other";
   resultImageUrl?: string;
   resultModelUrl?: string;
   status: "queued" | "generating" | "texturing" | "completed" | "failed";
@@ -2291,10 +2291,10 @@ export default function Home() {
 
     setIsGenerating(true);
     setGeneratedImageUrl("");
-    // Single 2D generation path: best Tripo model <=10 credits, 3:4, full-body.
-    const modeLabel = "2D outfit preview";
+    // Single 2D path: PiAPI Kling virtual try-on (base model + top/bottom images).
+    const modeLabel = "Virtual try-on preview";
     const provider = quick2DProvider;
-    setGenerationMessage("Generating your 2D outfit preview...");
+    setGenerationMessage("Generating your virtual try-on preview...");
     const jobId =
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()

@@ -1,8 +1,14 @@
 # Wardrobe AI Studio
 
-Build an AI wardrobe: upload clothing, generate a realistic **2D outfit preview**
-with Tripo, turn a chosen look into a **3D model**, and manage a virtual closet.
-Built with Next.js (App Router) + Supabase + Tripo.
+Build an AI wardrobe: upload clothing, generate a **2D virtual try-on preview**
+with PiAPI Kling, turn a chosen look into a **3D model** with Tripo, and manage a
+virtual closet. Built with Next.js (App Router) + Supabase + PiAPI + Tripo.
+
+> **2D = PiAPI Kling Virtual Try-On** (applies the selected top/bottom onto a base
+> model photo). **3D = Tripo image-to-3D.** PiAPI needs a base model image
+> (`PIAPI_DEFAULT_MODEL_IMAGE_URL`) and hosts upscaled inputs in Supabase Storage —
+> see `.env.example`. Kling applies top + bottom only; shoes/layers/accessories
+> are not guaranteed in the try-on output.
 
 ---
 
@@ -10,7 +16,8 @@ Built with Next.js (App Router) + Supabase + Tripo.
 
 1. Visit the site → register, sign in, or continue as guest.
 2. Upload / select clothing across categories (Top, Bottom, Shoes, Layer, Accessories).
-3. Generate a **2D outfit preview** (one button) from all selected images + style notes.
+3. Generate a **2D virtual try-on preview** (one button): PiAPI Kling applies the
+   selected Top + Bottom onto a base model photo (inputs auto-upscaled to ≥512px).
 4. Send a completed 2D look to the 3D page and **generate a 3D model**.
 5. Keep using the app while 3D processes; get notified when it's ready.
 6. View / rotate / download / share completed models.
