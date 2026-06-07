@@ -12,10 +12,11 @@ export const maxDuration = 60;
  * the file here (server-side, where CORS does not apply) and streaming it back
  * from our own origin lets the viewer load it normally.
  *
- * SSRF guard: only Tripo hostnames are allowed, so this can never be used to
- * fetch arbitrary internal/external URLs.
+ * SSRF guard: only Tripo + Supabase hostnames are allowed, so this can never be
+ * used to fetch arbitrary internal/external URLs. (Supabase signed URLs for the
+ * durable copy are streamed through here too, keeping the viewer same-origin.)
  */
-const ALLOWED_HOST_SUFFIXES = ["tripo3d.com", "tripo3d.ai"];
+const ALLOWED_HOST_SUFFIXES = ["tripo3d.com", "tripo3d.ai", "supabase.co", "supabase.in"];
 
 function isAllowedTripoUrl(value: string): URL | null {
   let url: URL;

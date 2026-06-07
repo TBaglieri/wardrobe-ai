@@ -252,6 +252,13 @@ type ThreeDJob = {
   modelUrl?: string;
   resultModelFormat?: string;
   resultThumbnailUrl?: string;
+  // Durable Supabase Storage copy (so completed models survive Tripo's ~24h
+  // signed-URL expiry). The Tripo modelUrl above is temporary/debug only.
+  durableModelBucket?: string;
+  durableModelPath?: string;
+  durableModelStatus?: "not_started" | "copying" | "stored" | "failed";
+  durableModelError?: string;
+  durableModelStoredAt?: string;
   tripoTaskId?: string;
   prompt?: string;
   provider: "meshy" | "tripo" | "openai" | "other";
@@ -335,6 +342,11 @@ function toPersistedThreeDJob(job: ThreeDJob): ThreeDJob {
     modelUrl: persistableUrl(job.modelUrl),
     resultModelFormat: job.resultModelFormat,
     resultThumbnailUrl: persistableUrl(job.resultThumbnailUrl),
+    durableModelBucket: job.durableModelBucket,
+    durableModelPath: job.durableModelPath,
+    durableModelStatus: job.durableModelStatus,
+    durableModelError: job.durableModelError,
+    durableModelStoredAt: job.durableModelStoredAt,
     tripoTaskId: job.tripoTaskId,
     prompt: job.prompt,
     provider: job.provider,
@@ -1233,6 +1245,24 @@ function proxiedModelUrl(url?: string): string {
   return `/api/3d/model?u=${encodeURIComponent(url)}`;
 }
 
+// Stable per-browser guest id for durable storage paths (guests have no user id).
+function getOrCreateGuestId(): string {
+  if (typeof window === "undefined") return "anon";
+  try {
+    let id = window.localStorage.getItem("wardrobe-ai-guest-id");
+    if (!id) {
+      id =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `g-${Date.now()}`;
+      window.localStorage.setItem("wardrobe-ai-guest-id", id);
+    }
+    return id;
+  } catch {
+    return "anon";
+  }
+}
+
 function InteractiveMannequin({
   generatedModelUrl,
   gender,
@@ -1307,6 +1337,8 @@ export default function Home() {
   );
   const [generatedImageUrl, setGeneratedImageUrl] = useState("");
   const [generatedModelUrl, setGeneratedModelUrl] = useState("");
+  // Resolved URL the main viewer actually loads (durable Supabase, else Tripo).
+  const [activeViewerUrl, setActiveViewerUrl] = useState("");
   const [generationMessage, setGenerationMessage] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [isGenerating3D, setIsGenerating3D] = useState(false);
@@ -1739,6 +1771,58 @@ export default function Home() {
     return () => window.clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Resolve the URL the main viewer loads for the selected completed job: prefer
+  // the durable Supabase copy (fresh signed URL), fall back to the temporary
+  // Tripo URL. Re-runs when the selected job or its durable status changes.
+  useEffect(() => {
+    const job = selected3DJob;
+    if (!job || job.status !== "completed") {
+      setActiveViewerUrl("");
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const params = new URLSearchParams();
+      if (job.durableModelStatus === "stored" && job.durableModelPath) {
+        params.set("path", job.durableModelPath);
+      }
+      if (job.tripoTaskId) params.set("taskId", job.tripoTaskId);
+      if (!Array.from(params).length) {
+        if (!cancelled) setActiveViewerUrl(job.modelUrl || "");
+        return;
+      }
+      try {
+        const res = await fetch(`/api/3d/jobs/model-url?${params.toString()}`);
+        const payload = (await res.json()) as {
+          success?: boolean;
+          modelUrl?: string;
+          source?: string;
+        };
+        if (!cancelled && payload.success && payload.modelUrl) {
+          if (process.env.NODE_ENV !== "production") {
+            console.log("[wardrobe] viewer url resolved ←", { jobId: job.id, source: payload.source });
+          }
+          setActiveViewerUrl(payload.modelUrl);
+          return;
+        }
+      } catch {
+        /* fall through to the temporary Tripo URL */
+      }
+      if (!cancelled) setActiveViewerUrl(job.modelUrl || "");
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    selected3DJob?.id,
+    selected3DJob?.status,
+    selected3DJob?.durableModelStatus,
+    selected3DJob?.durableModelPath,
+    selected3DJob?.tripoTaskId,
+    selected3DJob?.modelUrl,
+  ]);
 
   useEffect(() => {
     if (!hydratedRef.current) return;
@@ -2568,6 +2652,8 @@ export default function Home() {
     if (result.status === "completed" && result.modelUrl) {
       setGeneratedModelUrl(result.modelUrl);
       setSelected3DJobId(jobId);
+      // Copy to durable storage NOW, while the Tripo signed URL is still valid.
+      void persistModelDurably(jobId);
       showToast("Your 3D model is ready.", {
         subtext: "Open it in the 3D viewer.",
         type: "success",
@@ -2654,6 +2740,113 @@ export default function Home() {
     setGenerationMessage(
       "The original 2D look for this job is no longer available — generate a new 2D preview to retry."
     );
+  }
+
+  // Copy the completed Tripo model into Supabase Storage so it survives the ~24h
+  // Tripo signed-URL expiry. Triggered the instant polling sees completion (while
+  // the Tripo URL is still valid) and by the manual "Save model permanently" retry.
+  async function persistModelDurably(jobId: string, options?: { notify?: boolean }) {
+    const job = threeDJobsRef.current.find((j) => j.id === jobId);
+    if (!job?.tripoTaskId) return;
+    if (job.durableModelStatus === "stored" || job.durableModelStatus === "copying") return;
+
+    setThreeDJobs((current) =>
+      current.map((j) =>
+        j.id === jobId
+          ? { ...j, durableModelStatus: "copying" as const, durableModelError: undefined }
+          : j
+      )
+    );
+
+    const owner = authUser?.id ? { userId: authUser.id } : { guestId: getOrCreateGuestId() };
+
+    try {
+      const res = await fetch("/api/3d/jobs/store", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId: job.tripoTaskId, jobId, ...owner }),
+      });
+      const payload = (await res.json()) as {
+        success?: boolean;
+        durableModelStatus?: string;
+        durableModelBucket?: string;
+        durableModelPath?: string;
+        durableModelStoredAt?: string;
+        durableModelError?: string;
+        message?: string;
+      };
+      if (payload.success && payload.durableModelStatus === "stored") {
+        setThreeDJobs((current) =>
+          current.map((j) =>
+            j.id === jobId
+              ? {
+                  ...j,
+                  durableModelStatus: "stored" as const,
+                  durableModelBucket: payload.durableModelBucket,
+                  durableModelPath: payload.durableModelPath,
+                  durableModelStoredAt: payload.durableModelStoredAt,
+                  durableModelError: undefined,
+                }
+              : j
+          )
+        );
+        if (options?.notify) {
+          showToast("Model saved permanently", {
+            subtext: "It will keep loading after the temporary link expires.",
+            type: "success",
+          });
+        }
+      } else {
+        const message =
+          payload.message || payload.durableModelError || "Permanent storage failed.";
+        setThreeDJobs((current) =>
+          current.map((j) =>
+            j.id === jobId
+              ? { ...j, durableModelStatus: "failed" as const, durableModelError: message }
+              : j
+          )
+        );
+        if (options?.notify) showToast("Permanent storage failed", { subtext: message, type: "error" });
+        if (process.env.NODE_ENV !== "production") {
+          console.warn("[wardrobe] durable copy not stored:", message);
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Storage error.";
+      setThreeDJobs((current) =>
+        current.map((j) =>
+          j.id === jobId
+            ? { ...j, durableModelStatus: "failed" as const, durableModelError: message }
+            : j
+        )
+      );
+      if (options?.notify) showToast("Permanent storage failed", { subtext: message, type: "error" });
+    }
+  }
+
+  // Resolve the best loadable URL for a job (durable Supabase signed URL, else a
+  // fresh temporary Tripo URL) and download it via the same-origin proxy.
+  async function download3DModel(job: ThreeDJob) {
+    let url = job.modelUrl || "";
+    try {
+      const params = new URLSearchParams();
+      if (job.durableModelStatus === "stored" && job.durableModelPath) {
+        params.set("path", job.durableModelPath);
+      }
+      if (job.tripoTaskId) params.set("taskId", job.tripoTaskId);
+      if (Array.from(params).length) {
+        const res = await fetch(`/api/3d/jobs/model-url?${params.toString()}`);
+        const payload = (await res.json()) as { success?: boolean; modelUrl?: string };
+        if (payload.success && payload.modelUrl) url = payload.modelUrl;
+      }
+    } catch {
+      /* fall back to whatever modelUrl we already have */
+    }
+    if (!url) {
+      showToast("This model file is no longer available.", { type: "error" });
+      return;
+    }
+    downloadAsset(proxiedModelUrl(url), `${job.id}.${job.resultModelFormat || "glb"}`);
   }
 
   function downloadAsset(url: string, filename: string) {
@@ -3344,7 +3537,7 @@ export default function Home() {
                 {active3DModelUrl ? (
                   <InteractiveMannequin
                     gender={profile.gender}
-                    generatedModelUrl={active3DModelUrl}
+                    generatedModelUrl={activeViewerUrl || active3DModelUrl}
                   />
                 ) : (
                   <div className="grid h-full place-items-center bg-zinc-950 px-6 text-center text-white">
@@ -3469,9 +3662,7 @@ export default function Home() {
                     <div className="mt-4 grid grid-cols-2 gap-2">
                       <button
                         className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
-                        onClick={() =>
-                          downloadAsset(selected3DJob.modelUrl || "", `${selected3DJob.id}.glb`)
-                        }
+                        onClick={() => void download3DModel(selected3DJob)}
                         type="button"
                       >
                         Download
@@ -3494,6 +3685,35 @@ export default function Home() {
                       >
                         Share preview
                       </button>
+                    </div>
+                  )}
+                  {/* Durable storage status — completed models are copied to
+                      Supabase so they outlive Tripo's ~24h signed link. */}
+                  {selected3DJob.status === "completed" && (
+                    <div className="mt-3 text-xs font-bold">
+                      {selected3DJob.durableModelStatus === "stored" ? (
+                        <p className="text-emerald-700">✓ Saved permanently to cloud storage.</p>
+                      ) : selected3DJob.durableModelStatus === "copying" ? (
+                        <p className="text-zinc-500">Saving a permanent copy…</p>
+                      ) : selected3DJob.durableModelStatus === "failed" ? (
+                        <div className="space-y-2">
+                          <p className="text-amber-700">
+                            Model generated, but permanent storage failed. The temporary model
+                            link may expire.
+                          </p>
+                          {selected3DJob.modelUrl && (
+                            <button
+                              className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-black text-zinc-700 transition active:translate-y-px"
+                              onClick={() =>
+                                void persistModelDurably(selected3DJob.id, { notify: true })
+                              }
+                              type="button"
+                            >
+                              Save model permanently
+                            </button>
+                          )}
+                        </div>
+                      ) : null}
                     </div>
                   )}
                 </div>
@@ -3561,7 +3781,7 @@ export default function Home() {
                         <div className="mt-4 grid grid-cols-2 gap-2">
                           <button
                             className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
-                            onClick={() => downloadAsset(job.modelUrl || "", `${job.id}.glb`)}
+                            onClick={() => void download3DModel(job)}
                             type="button"
                           >
                             Download

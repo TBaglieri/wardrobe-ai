@@ -76,7 +76,9 @@ these tables (and a public `clothing` Storage bucket):
   `storage_path`, `created_at`. The closet.
 - **`generation_events`** — `id`, `user_id`, `user_email`, `generation_type`, `generated_at`.
   Server-side usage counting for limits.
-- **Storage bucket `clothing`** — uploaded garment images.
+- **Storage bucket `clothing`** (public) — uploaded garment images.
+- **Storage bucket `wardrobe-3d-models`** (**private**) — durable copies of completed 3D
+  models (see "Durable 3D model storage" below).
 
 Enable **Row Level Security** so each user only reads/writes their own rows
 (`auth.uid() = user_id`). Until Supabase is configured, the app gracefully falls back to
@@ -84,6 +86,27 @@ local guest mode + IndexedDB.
 
 > **TODO (you):** create the tables/bucket/RLS above and set the two `NEXT_PUBLIC_SUPABASE_*`
 > vars. `is_premium` is the plan flag a future Stripe webhook will flip.
+
+### Durable 3D model storage (Tripo URLs expire)
+
+Tripo serves completed models from **signed URLs that expire after ~24h** (and send no CORS
+headers). To keep models loading long-term, the app copies each completed GLB into a **private**
+Supabase Storage bucket the instant the job completes:
+
+1. Create a **private** bucket named **`wardrobe-3d-models`** (Storage → New bucket → leave
+   "Public" unchecked).
+2. Set **`SUPABASE_SERVICE_ROLE_KEY`** (Project Settings → API → `service_role`) — **server-side
+   only**, never `NEXT_PUBLIC_`, never committed.
+3. On completion, `POST /api/3d/jobs/store` downloads the Tripo GLB server-side and uploads it to
+   `userId/jobId/model.glb` (or `guest/guestId/jobId/model.glb`). The job records
+   `durableModelBucket`, `durableModelPath`, and `durableModelStatus`.
+4. The viewer asks `GET /api/3d/jobs/model-url`, which mints a **fresh signed URL** for the
+   durable copy (falling back to the temporary Tripo URL). All model bytes stream through the
+   same-origin `/api/3d/model` proxy, so the browser viewer never hits CORS.
+
+If durable storage isn't configured, or an upload fails, the app **does not fail the
+generation** — it keeps the temporary Tripo link and shows a **"Save model permanently"** retry.
+The service-role key is used only in server routes; it is never sent to the browser or logged.
 
 ---
 
@@ -142,4 +165,8 @@ hit** — the long reconstruction happens on Tripo's side and is observed via po
   request, no Pro plan needed). Jobs are persisted client-side (localStorage + IndexedDB) and
   resume after refresh; moving the job store to Supabase later is a drop-in (the status logic
   in `lib/tripo-3d.ts` is reused).
+- **3D model durability.** Completed models are copied to the private `wardrobe-3d-models`
+  Supabase bucket on completion so they outlive Tripo's ~24h signed link (see *Durable 3D model
+  storage*). If that bucket / `SUPABASE_SERVICE_ROLE_KEY` isn't set up, the app falls back to the
+  temporary Tripo link and offers a "Save model permanently" retry.
 - **3D print export** is Pro-gated and only offered when Tripo returns a real printable file.
