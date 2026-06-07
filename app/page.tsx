@@ -1315,7 +1315,10 @@ export default function Home() {
   }, []);
   const [threeDJobs, setThreeDJobs] = useState<ThreeDJob[]>([]);
   const [selected3DJobId, setSelected3DJobId] = useState("");
-  const [showModelPreferences, setShowModelPreferences] = useState(false);
+  // Default open so the identity fields (skin tone, hair color/style, build, age)
+  // are visible — these drive how faithfully the model matches the user, and
+  // hiding them was why details like "blonde hair" were never entered/sent.
+  const [showModelPreferences, setShowModelPreferences] = useState(true);
   const [unread3DCount, setUnread3DCount] = useState(0);
   const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null);
   const [activeClosetCategory, setActiveClosetCategory] =
