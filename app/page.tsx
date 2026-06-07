@@ -3537,7 +3537,8 @@ export default function Home() {
         )}
 
         {activePage === "studio3d" && (
-          <section className="grid flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
+          <section className="flex flex-1 flex-col gap-5">
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
             <div className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-sm">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-1">
                 <div>
@@ -3557,7 +3558,7 @@ export default function Home() {
                   Generate from latest 2D look
                 </button>
               </div>
-              <div className="h-[calc(100vh-220px)] min-h-[520px] overflow-hidden rounded-2xl bg-zinc-950 max-lg:h-[620px]">
+              <div className="h-[calc(100vh-300px)] min-h-[460px] overflow-hidden rounded-2xl bg-zinc-950 max-lg:h-[560px]">
                 {active3DModelUrl ? (
                   <InteractiveMannequin
                     gender={profile.gender}
@@ -3608,22 +3609,6 @@ export default function Home() {
                 onUpgrade={() => openUpgradeModal("3d_weekly_limit")}
                 onManagePlan={openSettings}
               />
-
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                  Queue
-                </p>
-                <h2 className="mt-1 text-2xl font-black">3D generation jobs</h2>
-                <p className="mt-2 text-sm font-semibold leading-6 text-zinc-600">
-                  3D jobs keep running while you browse the app. Finished models open in
-                  the viewer on this page.
-                </p>
-                {isGenerating3D && (
-                  <div className="mt-4 rounded-2xl bg-[#e9f3ec] p-4 text-sm font-black text-emerald-900">
-                    Your 3D model is generating. You can keep using the 2D Studio while it finishes.
-                  </div>
-                )}
-              </div>
 
               {selected3DJob && (
                 <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
@@ -3743,14 +3728,39 @@ export default function Home() {
                 </div>
               )}
 
-              <div className="max-h-[calc(100vh-320px)] space-y-3 overflow-y-auto pr-1 max-lg:max-h-none">
-                {threeDJobs.length ? (
-                  threeDJobs.map((job) => (
+            </aside>
+            </div>
+
+            {/* Horizontal job carousel directly under the viewer. Many jobs scroll
+                sideways (overflow-x) instead of stacking and stretching the page
+                down. Selecting a card drives the main viewer + Job Details panel. */}
+            <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                    Queue
+                  </p>
+                  <h2 className="mt-1 text-2xl font-black">3D generation jobs</h2>
+                </div>
+                {threeDJobs.length > 0 && (
+                  <p className="text-xs font-semibold text-zinc-500">
+                    Scroll sideways to browse · tap a job to view it
+                  </p>
+                )}
+              </div>
+              {isGenerating3D && (
+                <div className="mt-3 rounded-2xl bg-[#e9f3ec] p-3 text-sm font-black text-emerald-900">
+                  A 3D model is generating. Keep using the app — it appears here when ready.
+                </div>
+              )}
+              {threeDJobs.length ? (
+                <div className="job-carousel mt-4 flex snap-x snap-proximity gap-4 overflow-x-auto overscroll-x-contain pb-2">
+                  {threeDJobs.map((job) => (
                     <article
                       key={job.id}
-                      className={`rounded-2xl border bg-white p-4 shadow-sm transition ${
+                      className={`flex shrink-0 basis-[300px] snap-start flex-col rounded-2xl border bg-white p-4 shadow-sm transition sm:basis-[340px] ${
                         selected3DJob?.id === job.id
-                          ? "border-zinc-950"
+                          ? "border-zinc-950 ring-1 ring-zinc-950"
                           : "border-zinc-200 hover:border-zinc-300"
                       }`}
                     >
@@ -3759,93 +3769,93 @@ export default function Home() {
                         onClick={() => setSelected3DJobId(job.id)}
                         type="button"
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-black">3D outfit model</p>
-                            <p className="text-xs font-bold text-zinc-500">
-                              {new Date(job.createdAt).toLocaleString()}
-                            </p>
-                          </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-black">3D outfit model</p>
                           {renderStatusBadge(job.status)}
                         </div>
-                        <p className="mt-3 text-sm font-semibold leading-5 text-zinc-600">
+                        <p className="mt-1 text-xs font-bold text-zinc-500">
+                          {new Date(job.createdAt).toLocaleString()}
+                        </p>
+                        <p className="mt-2 line-clamp-2 text-xs font-semibold leading-5 text-zinc-600">
                           {job.message}
                         </p>
                       </button>
-                      {(job.status === "generating" ||
-                        job.status === "queued" ||
-                        job.status === "texturing") && (
-                        <button
-                          className="mt-3 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition active:translate-y-px"
-                          onClick={() => void refreshThreeDJob(job)}
-                          type="button"
-                        >
-                          Refresh status
-                        </button>
-                      )}
-                      {job.status === "failed" && (
-                        <div className="mt-3 grid grid-cols-2 gap-2">
+                      <div className="mt-auto pt-3">
+                        {(job.status === "generating" ||
+                          job.status === "queued" ||
+                          job.status === "texturing") && (
                           <button
-                            className="rounded-xl border border-zinc-950 bg-zinc-950 px-3 py-2 text-xs font-black text-white transition active:translate-y-px"
-                            onClick={() => retryThreeDJob(job)}
-                            type="button"
-                          >
-                            Retry
-                          </button>
-                          <button
-                            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition active:translate-y-px"
+                            className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition active:translate-y-px"
                             onClick={() => void refreshThreeDJob(job)}
                             type="button"
                           >
                             Refresh status
                           </button>
-                        </div>
-                      )}
-                      {job.modelUrl && (
-                        <div className="mt-4 grid grid-cols-2 gap-2">
-                          <button
-                            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
-                            onClick={() => void download3DModel(job)}
-                            type="button"
-                          >
-                            Download
-                          </button>
-                          <button
-                            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
-                            onClick={() =>
-                              void shareAsset({
-                                id: job.id,
-                                kind: "3d",
-                                modelUrl: job.modelUrl,
-                                imageUrl: job.sourceImageUrl,
-                                title: "My AI 3D wardrobe model",
-                                description:
-                                  job.prompt ||
-                                  "A full-body 3D outfit model generated with Wardrobe AI.",
-                              })
-                            }
-                            type="button"
-                          >
-                            Share
-                          </button>
-                        </div>
-                      )}
-                      <p className="mt-3 text-[11px] font-black uppercase tracking-[0.18em] text-zinc-400">
-                        3D model job
-                      </p>
+                        )}
+                        {job.status === "failed" && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              className="rounded-xl border border-zinc-950 bg-zinc-950 px-3 py-2 text-xs font-black text-white transition active:translate-y-px"
+                              onClick={() => retryThreeDJob(job)}
+                              type="button"
+                            >
+                              Retry
+                            </button>
+                            <button
+                              className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition active:translate-y-px"
+                              onClick={() => void refreshThreeDJob(job)}
+                              type="button"
+                            >
+                              Refresh
+                            </button>
+                          </div>
+                        )}
+                        {job.modelUrl && (
+                          <div className="mt-2 grid grid-cols-2 gap-2">
+                            <button
+                              className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                              onClick={() => void download3DModel(job)}
+                              type="button"
+                            >
+                              Download
+                            </button>
+                            <button
+                              className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                              onClick={() =>
+                                void shareAsset({
+                                  id: job.id,
+                                  kind: "3d",
+                                  modelUrl: job.modelUrl,
+                                  imageUrl: job.sourceImageUrl,
+                                  title: "My AI 3D wardrobe model",
+                                  description:
+                                    job.prompt ||
+                                    "A full-body 3D outfit model generated with Wardrobe AI.",
+                                })
+                              }
+                              type="button"
+                            >
+                              Share
+                            </button>
+                          </div>
+                        )}
+                        <p className="mt-3 text-[11px] font-black uppercase tracking-[0.18em] text-zinc-400">
+                          3D model job
+                        </p>
+                      </div>
                     </article>
-                  ))
-                ) : (
-                  <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-6 text-center">
-                    <Box className="mx-auto text-emerald-700" size={24} />
-                    <p className="mt-3 text-sm font-black">No 3D jobs yet.</p>
-                    <p className="mt-1 text-sm font-semibold text-zinc-500">
-                      Generate from a completed 2D look or the current outfit.
-                    </p>
-                  </div>
-                )}
-              </div>
-            </aside>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-white p-6 text-center">
+                  <Box className="mx-auto text-emerald-700" size={24} />
+                  <p className="mt-3 text-sm font-black">No 3D jobs yet.</p>
+                  <p className="mt-1 text-sm font-semibold text-zinc-500">
+                    Generate from a completed 2D look or the current outfit.
+                  </p>
+                </div>
+              )}
+            </div>
           </section>
         )}
 

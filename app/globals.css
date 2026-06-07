@@ -335,3 +335,20 @@ label:active {
 .center-toast {
   animation: center-toast-in 160ms ease-out;
 }
+
+/* Subtle horizontal scrollbar for the 3D job carousel (only that row scrolls
+   sideways — never the page body). */
+.job-carousel {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(212 212 216) transparent;
+}
+.job-carousel::-webkit-scrollbar {
+  height: 8px;
+}
+.job-carousel::-webkit-scrollbar-thumb {
+  background: rgb(212 212 216);
+  border-radius: 9999px;
+}
+.job-carousel::-webkit-scrollbar-track {
+  background: transparent;
+}
