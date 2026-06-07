@@ -106,8 +106,10 @@ const DEFAULT_IMAGE_MODEL = "gemini_2.5_flash_image_preview";
 
 const pollIntervalMs = 2500;
 const pollTimeoutMs = 170 * 1000;
-// Tripo rejects over-long prompts (code 1004). 1024 is the known-safe ceiling.
+// Tripo rejects over-long prompts (code 1004). 1024 is the known-safe ceiling
+// for the main prompt; the negative prompt has a much stricter 255-char cap.
 const maxTripoPromptChars = 1024;
+const maxTripoNegativePromptChars = 255;
 
 class TripoApiError extends Error {
   body: unknown;
@@ -348,7 +350,34 @@ function buildTripo2DPrompt(
 }
 
 function buildNegativePrompt() {
-  return "cropped body, hidden feet, hidden hands, cropped shoes, missing feet, missing hands, dramatic pose, busy background, harsh shadows, distorted anatomy, extra limbs, product-only image, flat lay, mannequin, mannequin-only image, text, watermark";
+  // Tripo caps the negative prompt at 255 chars. Build from a priority-ordered
+  // list (most important first) and stop before exceeding the cap, so it can
+  // never be silently rejected with code 1004 even if terms are added later.
+  const terms = [
+    "cropped body",
+    "hidden feet",
+    "hidden hands",
+    "cropped shoes",
+    "missing feet",
+    "missing hands",
+    "dramatic pose",
+    "busy background",
+    "harsh shadows",
+    "distorted anatomy",
+    "extra limbs",
+    "product-only image",
+    "flat lay",
+    "mannequin-only image",
+    "text",
+    "watermark",
+  ];
+  let out = "";
+  for (const term of terms) {
+    const next = out ? `${out}, ${term}` : term;
+    if (next.length > maxTripoNegativePromptChars) break;
+    out = next;
+  }
+  return out;
 }
 
 function validateTripoConfig() {
