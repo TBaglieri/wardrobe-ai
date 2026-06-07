@@ -45,6 +45,22 @@ function pick(outfit: Record<string, ClothingItem>, want: TryOnCategory): Clothi
   return Object.values(outfit).find((i) => i && categoryOf(i) === want && (i.imageUrl || i.name));
 }
 
+// Honest per-category support. Kling ai_try_on directly applies only upper_input
+// (Top) + lower_input (Bottom). Shoes/Layer/Accessories have no Kling input field
+// (and this endpoint has no prompt/style field), so they are "best_effort":
+// preserved in metadata but NOT guaranteed in the output. We never claim more.
+const ALL_TRYON_CATEGORIES = ["Top", "Bottom", "Shoes", "Layer", "Accessories"] as const;
+type CategorySupport = "applied" | "best_effort" | "not_selected";
+
+function buildCategorySupport(outfit: Record<string, ClothingItem>): Record<string, CategorySupport> {
+  const present = new Set(Object.values(outfit).map((i) => categoryOf(i)));
+  const support: Record<string, CategorySupport> = {};
+  for (const c of ALL_TRYON_CATEGORIES) {
+    support[c] = !present.has(c) ? "not_selected" : c === "Top" || c === "Bottom" ? "applied" : "best_effort";
+  }
+  return support;
+}
+
 function jsonError(message: string, status = 400, extra: Record<string, unknown> = {}) {
   return NextResponse.json({ success: false, provider: "kling-piapi", message, ...extra }, { status });
 }
@@ -112,7 +128,9 @@ export async function POST(request: Request) {
       }
     }
 
-    const owner = String(body.bodyProfile?.gender || "guest");
+    // Non-guessable, per-request path segment for the (ephemeral, 1h-signed)
+    // hosted input images.
+    const owner = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
     // Upscale (short side >= 512) + host each required image, then send URLs.
     let model: PreparedTryOnImage;
@@ -184,8 +202,11 @@ export async function POST(request: Request) {
       message: `Generated a Kling/PiAPI virtual try-on preview (${applied.join(" + ") || "outfit"}).${note}`,
       meta: {
         taskId,
+        // Honest support map: Top/Bottom = applied; Shoes/Layer/Accessories =
+        // best_effort (metadata only, not applied by Kling); else not_selected.
+        categorySupport: buildCategorySupport(outfit),
         appliedCategories: applied,
-        ignoredCategories: ignored,
+        bestEffortCategories: ignored,
         modelUpscaled: model.wasUpscaled,
         topUpscaled: upper?.wasUpscaled ?? null,
         bottomUpscaled: lower?.wasUpscaled ?? null,

@@ -240,6 +240,10 @@ type Generated2DLook = {
   // generated from it preserves the real source metadata (not current defaults).
   identity?: string;
   prompt?: string;
+  // PiAPI Kling try-on metadata: task id + honest per-category support
+  // (Top/Bottom = applied; Shoes/Layer/Accessories = best-effort, metadata-only).
+  tryOnTaskId?: string;
+  categorySupport?: Record<string, string>;
 };
 
 type ThreeDJob = {
@@ -1243,6 +1247,21 @@ function proxiedModelUrl(url?: string): string {
   if (!url) return "";
   if (url.startsWith("data:") || url.startsWith("blob:") || url.startsWith("/")) return url;
   return `/api/3d/model?u=${encodeURIComponent(url)}`;
+}
+
+// Honest one-line summary of which try-on categories were applied vs best-effort.
+function formatCategorySupport(support?: Record<string, string>): string {
+  if (!support) return "";
+  const applied = Object.entries(support)
+    .filter(([, s]) => s === "applied")
+    .map(([c]) => c);
+  const limited = Object.entries(support)
+    .filter(([, s]) => s === "best_effort")
+    .map(([c]) => c);
+  const parts: string[] = [];
+  if (applied.length) parts.push(`Applied: ${applied.join(", ")}`);
+  if (limited.length) parts.push(`Limited: ${limited.join(", ")}`);
+  return parts.join(" · ");
 }
 
 // Stable per-browser guest id for durable storage paths (guests have no user id).
@@ -2368,6 +2387,8 @@ export default function Home() {
         prompt?: string;
         message?: string;
         success?: boolean;
+        taskId?: string;
+        meta?: { categorySupport?: Record<string, string> };
       };
 
       if (!response.ok || !payload.success || !payload.generatedImageUrl) {
@@ -2388,6 +2409,8 @@ export default function Home() {
         provider,
         identity: identitySummary,
         prompt: payload.prompt,
+        tryOnTaskId: payload.taskId,
+        categorySupport: payload.meta?.categorySupport,
       };
       setGeneratedLooks((current) => [look, ...current]);
       record2DGeneration(planUser);
@@ -3282,6 +3305,11 @@ export default function Home() {
                             <p className="mt-1 text-[11px] font-black uppercase tracking-[0.16em] text-zinc-400">
                               {look.mode || "2D outfit preview"}
                             </p>
+                            {look.categorySupport && formatCategorySupport(look.categorySupport) ? (
+                              <p className="mt-1 text-[11px] font-semibold text-zinc-500">
+                                {formatCategorySupport(look.categorySupport)}
+                              </p>
+                            ) : null}
                           </div>
                           <div className="grid grid-cols-2 gap-2">
                             <button
