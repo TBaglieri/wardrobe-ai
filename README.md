@@ -104,6 +104,10 @@ Supabase Storage bucket the instant the job completes:
    durable copy (falling back to the temporary Tripo URL). All model bytes stream through the
    same-origin `/api/3d/model` proxy, so the browser viewer never hits CORS.
 
+> **File-size limit:** a bucket's max file size can't exceed your project's global Storage limit
+> (Dashboard → Storage → Settings). The default (~50 MB) fits typical models; raise both if your
+> GLBs are larger. (The bucket can also be created programmatically with the service-role key.)
+
 If durable storage isn't configured, or an upload fails, the app **does not fail the
 generation** — it keeps the temporary Tripo link and shows a **"Save model permanently"** retry.
 The service-role key is used only in server routes; it is never sent to the browser or logged.
