@@ -84,7 +84,7 @@ type ClothingCategory = (typeof clothingCategories)[number];
 const outfitCreatorIsPaywalled = true;
 const freeGenerationLimit = planLimits.free2DGenerationsPerDay;
 const freeUploadLimitPerCategory = planLimits.freeUploadsPerCategory;
-const meshyUserInputLimit = 400;
+const userInputCharLimit = 400;
 const maxClothingUploadBytes = planLimits.maxUploadBytes;
 const closetStorageLimitBytes = planLimits.closetStorageBytes;
 const quick2DProvider = "tripo";
@@ -153,6 +153,63 @@ const mannequinModels: Record<
   },
 };
 
+// Ethnicity-derived skin tone, used when the user has not filled the (collapsible)
+// Model Preferences → skin tone field, so the model still matches their profile.
+const skinToneByEthnicity: Record<Profile["ethnicity"], string> = {
+  White: "fair, light skin tone",
+  Black: "deep, rich dark-brown skin tone",
+  Asian: "light-to-medium skin tone",
+  Hispanic: "warm, medium tan skin tone",
+  "Middle Eastern": "warm, olive/medium skin tone",
+};
+
+// Profile height is stored as inches (e.g. "71"). Convert to 5'11" so the image
+// model reads it as a height, not an age/number.
+function formatHeightForPrompt(raw?: string): string {
+  const value = (raw || "").trim();
+  if (!value) return "";
+  if (/['"]|cm|ft|feet|inch/i.test(value)) return value;
+  const inches = Number(value);
+  if (Number.isFinite(inches) && inches >= 48 && inches <= 90) {
+    const feet = Math.floor(inches / 12);
+    const remainder = inches % 12;
+    return `${feet}'${remainder}" tall`;
+  }
+  return value;
+}
+
+function formatWeightForPrompt(raw?: string): string {
+  const value = (raw || "").trim();
+  if (!value) return "";
+  if (/kg|lb|pound|stone/i.test(value)) return value;
+  const pounds = Number(value);
+  if (Number.isFinite(pounds)) return `${pounds} lb`;
+  return value;
+}
+
+/**
+ * Single authoritative "match this exact person" identity string from the saved
+ * profile + model preferences. This is what makes 2D generation honor gender /
+ * height / skin tone / hair instead of inventing a generic model. Skin tone
+ * falls back to an ethnicity-derived description when not explicitly set.
+ */
+function buildModelIdentitySummary(profile: Profile, prefs: ModelPreferences): string {
+  const skinTone = prefs.skinTone.trim() || skinToneByEthnicity[profile.ethnicity];
+  const weight = formatWeightForPrompt(profile.weight);
+  const parts = [
+    profile.gender === "Man" ? "adult man" : "adult woman",
+    prefs.age.trim() && `around ${prefs.age.trim()} years old`,
+    `${profile.ethnicity} appearance`,
+    skinTone,
+    formatHeightForPrompt(profile.height),
+    weight && `about ${weight}`,
+    prefs.bodyType.trim() && `${prefs.bodyType.trim()} build`,
+    prefs.hairColor.trim() && `${prefs.hairColor.trim()} hair`,
+    prefs.hairStyle.trim() && `${prefs.hairStyle.trim()} hairstyle`,
+  ].filter(Boolean);
+  return parts.join(", ");
+}
+
 type OutfitItem = {
   id: string;
   name: string;
@@ -173,6 +230,10 @@ type Generated2DLook = {
   notes: string;
   outfit: Record<string, OutfitItem>;
   provider?: string;
+  // Snapshot of the identity + exact prompt used for this look, so a 3D job
+  // generated from it preserves the real source metadata (not current defaults).
+  identity?: string;
+  prompt?: string;
 };
 
 type ThreeDJob = {
@@ -186,6 +247,16 @@ type ThreeDJob = {
   prompt?: string;
   provider: "meshy" | "tripo" | "openai" | "other";
   sourceImageUrl?: string;
+  // Preserved source-of-truth metadata from the originating 2D look so the 3D
+  // job can never be confused with a different/older look or default outfit.
+  sourceMeta?: {
+    lookId?: string;
+    outfitCategories?: string[];
+    outfitItemIds?: string[];
+    styleNotes?: string;
+    modelIdentity?: string;
+    twoDPrompt?: string;
+  };
   status: "queued" | "generating" | "texturing" | "completed" | "failed";
 };
 
@@ -256,7 +327,44 @@ function toPersistedThreeDJob(job: ThreeDJob): ThreeDJob {
     prompt: job.prompt,
     provider: job.provider,
     sourceImageUrl: persistableUrl(job.sourceImageUrl),
+    sourceMeta: job.sourceMeta,
     status: job.status,
+  };
+}
+
+/**
+ * One-time cleanup of legacy Meshy jobs persisted before the Tripo-only switch.
+ * Rewrites the provider to "tripo" and strips any "Add MESHY_API_KEY" message so
+ * old cards never show the removed Meshy setup instructions. Incomplete legacy
+ * jobs (no finished asset) are marked failed with a friendly re-generate hint.
+ */
+function migrateLegacyThreeDJob(job: ThreeDJob): ThreeDJob {
+  const isLegacyMeshy =
+    job.provider === "meshy" ||
+    /meshy/i.test(job.message || "") ||
+    /meshy/i.test(job.error || "");
+  if (!isLegacyMeshy) return job;
+  const completed = job.status === "completed" && Boolean(job.modelUrl);
+  return {
+    ...job,
+    provider: "tripo",
+    message: completed
+      ? job.message
+      : "This older 3D job used the previous engine. Generate again from a 2D look to use Tripo.",
+    error: completed ? job.error : undefined,
+    status: completed ? job.status : "failed",
+  };
+}
+
+function migrateLegacyGenerationJob(job: GenerationJob): GenerationJob {
+  const isLegacyMeshy = job.provider === "meshy" || /meshy/i.test(job.error || "");
+  if (!isLegacyMeshy) return job;
+  const completed = job.status === "completed";
+  return {
+    ...job,
+    provider: "tripo",
+    error: completed ? job.error : undefined,
+    status: completed ? job.status : "failed",
   };
 }
 
@@ -1465,7 +1573,9 @@ export default function Home() {
 
       // Job history is lightweight metadata in localStorage. Heavy source
       // thumbnails (base64) are rehydrated from IndexedDB, keyed by job id.
-      const savedThreeDJobs = safeGetJobs<ThreeDJob>("wardrobe-ai-3d-jobs");
+      const savedThreeDJobs = safeGetJobs<ThreeDJob>("wardrobe-ai-3d-jobs").map(
+        migrateLegacyThreeDJob
+      );
       if (savedThreeDJobs.length) {
         const withThumbs = await Promise.all(
           savedThreeDJobs.map(async (job) => {
@@ -1479,7 +1589,9 @@ export default function Home() {
         if (active) setThreeDJobs(withThumbs);
       }
 
-      const savedGenerationJobs = safeGetJobs<GenerationJob>("wardrobe-ai-generation-jobs");
+      const savedGenerationJobs = safeGetJobs<GenerationJob>(
+        "wardrobe-ai-generation-jobs"
+      ).map(migrateLegacyGenerationJob);
       if (active && savedGenerationJobs.length) setGenerationJobs(savedGenerationJobs);
 
       const savedPreferences = window.localStorage.getItem("wardrobe-ai-model-preferences");
@@ -1994,7 +2106,31 @@ export default function Home() {
     ]);
 
     try {
-      const model = mannequinModels[profile.gender];
+      // Consolidated, well-formatted identity so the model matches the real
+      // person (gender, height as 5'11", ethnicity-derived skin tone, hair).
+      const identitySummary = buildModelIdentitySummary(profile, modelPreferences);
+      const derivedSkinTone =
+        modelPreferences.skinTone.trim() || skinToneByEthnicity[profile.ethnicity];
+
+      if (process.env.NODE_ENV !== "production") {
+        console.log("[wardrobe] 2D generate →", {
+          selectedCategories: Object.entries(outfit).map(([category, item]) => ({
+            category,
+            itemId: item.id,
+            name: item.name,
+            imageKind: item.imageUrl?.startsWith("data:")
+              ? "data-url ✓"
+              : item.imageUrl?.startsWith("http")
+                ? "http ✓"
+                : item.imageUrl?.startsWith("blob:")
+                  ? "blob ✗ (server will skip)"
+                  : "none ✗",
+          })),
+          identitySummary,
+          styleNotes: clothingNotes || "(none)",
+        });
+      }
+
       const response = await fetch("/api/try-on", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2010,17 +2146,18 @@ export default function Home() {
             gender: profile.gender,
             hairColor: modelPreferences.hairColor,
             hairStyle: modelPreferences.hairStyle,
-            height: profile.height,
-            modelSource: `default Sketchfab model: ${model.name}`,
-            skinTone: modelPreferences.skinTone,
+            height: formatHeightForPrompt(profile.height),
+            skinTone: derivedSkinTone,
             styleAesthetic: modelPreferences.styleAesthetic,
-            weight: profile.weight,
+            weight: formatWeightForPrompt(profile.weight),
+            identitySummary,
           },
         }),
       });
 
       const payload = (await response.json()) as {
         generatedImageUrl?: string;
+        prompt?: string;
         message?: string;
         success?: boolean;
       };
@@ -2041,6 +2178,8 @@ export default function Home() {
         notes: clothingNotes,
         outfit,
         provider,
+        identity: identitySummary,
+        prompt: payload.prompt,
       };
       setGeneratedLooks((current) => [look, ...current]);
       record2DGeneration(planUser);
@@ -2072,6 +2211,17 @@ export default function Home() {
   }
 
   async function generate3DModel(sourceLook?: Generated2DLook) {
+    // 3D is reconstructed from a finished 2D look (Tripo image-to-3D). Default to
+    // the most recent look when none is passed; never fall back to generic 3D.
+    const look = sourceLook ?? generatedLooks[0];
+    if (!look?.imageUrl) {
+      setActivePage("studio2d");
+      setGenerationMessage(
+        "Generate a 2D outfit preview first, then tap “Generate 3D model” on that look."
+      );
+      return;
+    }
+
     const generationCheck = canGenerate3D(planUser);
     if (!generationCheck.allowed) {
       if (userIsPaid) {
@@ -2093,21 +2243,29 @@ export default function Home() {
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
         : `3d-${Date.now()}`;
-    const sourceOutfit = sourceLook?.outfit || outfit;
-    const sourceNotes = sourceLook?.notes || clothingNotes;
+    const sourceOutfit = look.outfit || outfit;
+    const sourceNotes = look.notes || clothingNotes;
     const jobPrompt =
       sourceNotes ||
-      `Full-body 3D outfit model from ${sourceLook?.id ? "selected 2D look" : "current outfit"}.`;
+      `Full-body 3D outfit model from ${look.id ? "selected 2D look" : "current outfit"}.`;
     setSelected3DJobId(jobId);
     setThreeDJobs((current) => [
       {
         createdAt: new Date().toISOString(),
         id: jobId,
-        inputImageUrl: sourceLook?.imageUrl,
+        inputImageUrl: look.imageUrl,
         message: "Queued for 3D generation.",
         provider: threeDProvider,
         prompt: jobPrompt,
-        sourceImageUrl: sourceLook?.imageUrl,
+        sourceImageUrl: look.imageUrl,
+        sourceMeta: {
+          lookId: look.id,
+          outfitCategories: Object.keys(sourceOutfit),
+          outfitItemIds: Object.values(sourceOutfit).map((item) => item.id),
+          styleNotes: sourceNotes,
+          modelIdentity: look.identity,
+          twoDPrompt: look.prompt,
+        },
         status: "generating",
       },
       ...current,
@@ -2116,7 +2274,7 @@ export default function Home() {
       {
         createdAt: new Date().toISOString(),
         id: jobId,
-        inputImageUrl: sourceLook?.imageUrl,
+        inputImageUrl: look.imageUrl,
         outfitItems: sourceOutfit,
         prompt: jobPrompt,
         provider: threeDProvider,
@@ -2153,7 +2311,13 @@ export default function Home() {
       }, 10000);
 
       const requestPayload = {
+        // The selected 2D look is the PRIMARY input for Tripo image-to-3D — a
+        // faithful 2D preview yields a faithful 3D model.
+        imageUrl: look.imageUrl,
+        sourceLookId: look.id,
         outfit: sourceOutfit,
+        // Metadata only (the 2D image carries the outfit + identity); preserved
+        // on the job for traceability.
         bodyProfile: {
           bodyType: modelPreferences.bodyType,
           clothingNotes: sourceNotes,
@@ -2161,13 +2325,26 @@ export default function Home() {
           gender: profile.gender,
           hairColor: modelPreferences.hairColor,
           hairStyle: modelPreferences.hairStyle,
-          height: profile.height,
-          skinTone: modelPreferences.skinTone,
+          height: formatHeightForPrompt(profile.height),
+          skinTone: modelPreferences.skinTone || skinToneByEthnicity[profile.ethnicity],
           styleAesthetic: modelPreferences.styleAesthetic,
-          weight: profile.weight,
-          sourceImageUrl: sourceLook?.imageUrl,
+          weight: formatWeightForPrompt(profile.weight),
+          sourceImageUrl: look.imageUrl,
         },
       };
+
+      if (process.env.NODE_ENV !== "production") {
+        console.log("[wardrobe] 3D generate →", {
+          provider: threeDProvider,
+          sourceLookId: look.id,
+          sourceImageKind: look.imageUrl.startsWith("data:")
+            ? "data-url ✓"
+            : look.imageUrl.startsWith("http")
+              ? "http ✓"
+              : "unusable ✗",
+          outfitCategories: Object.keys(sourceOutfit),
+        });
+      }
 
       try {
         const response = await fetch("/api/generate-3d", {
@@ -2854,14 +3031,14 @@ export default function Home() {
                 </p>
                 <textarea
                   className="mt-3 min-h-[132px] w-full resize-none rounded-2xl border border-zinc-200 bg-[#f7faf6] p-4 text-sm font-bold outline-none transition focus:border-zinc-950"
-                  maxLength={meshyUserInputLimit}
-                  onChange={(event) => setClothingNotes(event.target.value.slice(0, meshyUserInputLimit))}
+                  maxLength={userInputCharLimit}
+                  onChange={(event) => setClothingNotes(event.target.value.slice(0, userInputCharLimit))}
                   placeholder="Describe the fit, color, occasion, or overall outfit idea..."
                   value={clothingNotes}
                 />
                 <div className="mt-2 flex items-center justify-between text-xs font-bold text-zinc-500">
                   <span>Used in 2D and 3D prompts.</span>
-                  <span>{clothingNotes.length} / {meshyUserInputLimit}</span>
+                  <span>{clothingNotes.length} / {userInputCharLimit}</span>
                 </div>
 
                 <button
@@ -3011,7 +3188,17 @@ export default function Home() {
                   <div className="mt-3 space-y-2 text-sm font-bold text-zinc-600">
                     <p>Status: {selected3DJob.status}</p>
                     <p>Type: 3D model</p>
-                    <p>Provider: 3D model provider</p>
+                    <p>Provider: Tripo (image-to-3D)</p>
+                    {selected3DJob.sourceMeta?.lookId && (
+                      <p className="break-all text-xs font-semibold text-zinc-500">
+                        Source 2D look: {selected3DJob.sourceMeta.lookId}
+                      </p>
+                    )}
+                    {selected3DJob.sourceMeta?.outfitCategories?.length ? (
+                      <p className="text-xs font-semibold text-zinc-500">
+                        Outfit used: {selected3DJob.sourceMeta.outfitCategories.join(", ")}
+                      </p>
+                    ) : null}
                   </div>
                   {selected3DJob.sourceImageUrl && (
                     <img
@@ -3430,11 +3617,11 @@ export default function Home() {
                     General style / aesthetic
                     <input
                       className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
-                      maxLength={meshyUserInputLimit}
+                      maxLength={userInputCharLimit}
                       onChange={(event) =>
                         setModelPreferences((current) => ({
                           ...current,
-                          styleAesthetic: event.target.value.slice(0, meshyUserInputLimit),
+                          styleAesthetic: event.target.value.slice(0, userInputCharLimit),
                         }))
                       }
                       placeholder="Minimal, streetwear, summer, luxury casual..."
@@ -3719,14 +3906,14 @@ export default function Home() {
                     Clothing notes
                   </label>
                   <span className="text-[11px] font-black text-zinc-400">
-                    {clothingNotes.length} / {meshyUserInputLimit}
+                    {clothingNotes.length} / {userInputCharLimit}
                   </span>
                 </div>
                 <textarea
                   value={clothingNotes}
-                  maxLength={meshyUserInputLimit}
+                  maxLength={userInputCharLimit}
                   onChange={(event) =>
-                    setClothingNotes(event.target.value.slice(0, meshyUserInputLimit))
+                    setClothingNotes(event.target.value.slice(0, userInputCharLimit))
                   }
                   className="mt-2 min-h-20 w-full resize-none rounded-md border border-zinc-200 bg-zinc-50 px-3 py-3 text-sm font-semibold outline-none transition focus:border-zinc-950 focus:bg-white"
                   placeholder="Describe the item, fit, color, or outfit idea..."

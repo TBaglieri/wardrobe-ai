@@ -11,6 +11,7 @@ import {
   resolveTripo2DModel,
   type ResolvedTripo2DModel,
 } from "@/lib/tripo-2d-config";
+import { getTripoApiKey } from "@/lib/tripo-client";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -37,6 +38,10 @@ type BodyProfile = {
   modelSource?: string;
   skinTone?: string;
   styleAesthetic?: string;
+  // Pre-formatted, consolidated identity string built by the client from the
+  // saved profile + model preferences (height as 5'11", ethnicity-derived skin
+  // tone, etc.). When present it is used as the authoritative identity line.
+  identitySummary?: string;
 };
 
 type TryOnRequestBody = {
@@ -172,7 +177,7 @@ function describeReason(reason: string, model: string) {
     case "tripo_insufficient_credits":
       return "Your Tripo API credit balance is exhausted. Top up API credits at platform.tripo3d.ai (API credits are separate from website credits).";
     case "auth":
-      return "Tripo rejected the API key. Confirm TRIPO_API_KEY is the OpenAPI key (starts with tsk_) for the correct workspace.";
+      return "Tripo rejected the API key. Confirm TRIPO_SECRET_KEY is the OpenAPI key (starts with tsk_) for the correct workspace.";
     case "rate_limit":
       return "Tripo rate limit / concurrent task limit reached. Wait a moment and retry.";
     default:
@@ -210,6 +215,12 @@ function getSelectedGarments(outfit?: Record<string, ClothingItem>) {
 }
 
 function buildModelPreferenceDescription(bodyProfile: BodyProfile = {}) {
+  // Prefer the consolidated identity the client already formatted (height as
+  // 5'11", ethnicity-derived skin tone, hair, build). This is the authoritative
+  // "match this exact person" line and avoids ambiguous raw values (e.g. "66").
+  const summary = safeText(bodyProfile.identitySummary, "", 320);
+  if (summary) return summary;
+
   const preferences = [
     safeText(bodyProfile.age, "", 40) && `age: ${safeText(bodyProfile.age, "", 40)}`,
     safeText(bodyProfile.gender, "", 40) && `gender/presentation: ${safeText(bodyProfile.gender, "", 40)}`,
@@ -309,19 +320,22 @@ function buildTripo2DPrompt(
         .join("; ")}.`
     : "";
 
-  // Exact prompt format requested for realistic, 3D-ready full-body output.
+  // Identity-first, anti-substitution prompt for realistic, 3D-ready full-body
+  // output. The person's identity and "wear every garment" rules lead so the
+  // model cannot quietly swap the person or drop the uploaded bottoms/shoes.
   return trimPromptForTripo(
-    `Create a photorealistic full-body fashion model wearing the selected outfit. ` +
-      `Use a ${aspectRatio} vertical image format and keep the entire body visible from head to toe. ` +
-      `The model should be front-facing, centered, standing in a neutral studio pose with arms slightly away from the torso. ` +
-      `Use a clean white or light gray studio background with even lighting. ` +
+    `Create a photorealistic full-body fashion-model photograph of one real person wearing the selected outfit. ` +
+      `Use a ${aspectRatio} vertical image format and keep the entire body visible from head to toe, including the shoes and feet. ` +
+      `The model is front-facing, centered, standing in a neutral studio pose with arms slightly away from the torso, on a clean white or light gray studio background with even lighting. ` +
+      `Model identity and appearance (match this exact person — do NOT change their gender, skin tone, hair, build, or height): ${modelPreferences}. ` +
+      `Uploaded outfit references by category: ${categorySummary}.${referenceMapping} ` +
       `Outfit details: ${wardrobePrompt.finalOutfitDescription}. ` +
-      `Uploaded clothing references: ${categorySummary}. ` +
-      `Use the uploaded clothing references when provided and preserve their color, silhouette, texture, category, and style as closely as possible.${referenceMapping} ` +
+      `Dress the model in EVERY listed garment at the same time — the top, the bottom/pants, the shoes, and any layer or accessories must all appear together on the body. ` +
+      `Preserve each uploaded garment's exact color, pattern, silhouette, fabric and category; do not substitute, recolor, or omit any provided piece (especially the bottom/pants and shoes). ` +
+      `Only invent a piece for a category explicitly marked as "none"/missing. ` +
       `Style notes: ${styleNotes || "none"}. ` +
-      `Model preferences: ${modelPreferences}. ` +
-      `The image should look like real-life ecommerce fashion photography and also be clean source material for 3D model generation. ` +
-      `Avoid cropped body, hidden feet, hidden hands, cropped shoes, dramatic pose, busy background, harsh shadows, distorted anatomy, extra limbs, product-only image, mannequin-only image.`
+      `The result should look like real-life ecommerce fashion photography and be clean source material for 3D model generation. ` +
+      `Avoid: cropped body, hidden feet, hidden hands, cropped shoes, dramatic pose, busy background, harsh shadows, distorted anatomy, extra limbs, product-only image, flat lay, mannequin-only image, changing the person's identity, or omitting any selected garment.`
   );
 }
 
@@ -330,7 +344,9 @@ function buildNegativePrompt() {
 }
 
 function validateTripoConfig() {
-  const apiKey = process.env.TRIPO_API_KEY;
+  // Standardized key resolution: TRIPO_SECRET_KEY (preferred), TRIPO_API_KEY
+  // (legacy alias) — see lib/tripo-client.ts.
+  const apiKey = getTripoApiKey();
   // Explicit, credit-capped model selection (see lib/tripo-2d-config.ts).
   const selected = resolveTripo2DModel();
   const aspectRatio = resolve2DAspectRatio();
@@ -354,8 +370,10 @@ function validateTripoConfig() {
     useComposite: process.env.TRIPO_USE_COMPOSITE === "1",
   });
 
-  if (!apiKey || apiKey.includes("your_tripo")) {
-    throw new Error("Add TRIPO_API_KEY to .env.local, then restart the dev server.");
+  if (!apiKey || apiKey.includes("your_tripo") || apiKey.includes("your_secret")) {
+    throw new Error(
+      "Add TRIPO_SECRET_KEY and TRIPO_CLIENT_ID to .env.local, then restart the dev server."
+    );
   }
 
   if (!apiKey.startsWith("tsk_")) {
@@ -606,9 +624,9 @@ async function buildReferenceUploads(
       );
       files.push(await uploadPngToTripo(apiKey, composite, "outfit-reference-sheet"));
       referencePlan.push({
-        description: `labeled reference sheet of all garments (${garmentRefs
+        description: `a single labeled collage image — each labeled panel is a SEPARATE outfit piece by category (${garmentRefs
           .map((g) => g.category)
-          .join(", ")}); match each labeled item's color, silhouette, and fabric`,
+          .join(", ")}). Treat every labeled panel as its own garment, put ALL of them on the model together, and match each panel's exact color, silhouette, and fabric`,
       });
       return { files, referencePlan, mode: "composite" };
     } catch (error) {
@@ -739,6 +757,9 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       generatedImageUrl: result.generatedImageUrl,
+      // The exact prompt used, so the client can attach it to the look and carry
+      // it into the 3D job metadata.
+      prompt: result.prompt,
       message: `Generated a Tripo 2D outfit preview using task ${result.taskId}.`,
       provider: "tripo",
       model,

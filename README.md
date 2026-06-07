@@ -30,7 +30,8 @@ npm run build                # production build (run before deploying)
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `TRIPO_API_KEY` | **Yes** (for generation) | Tripo OpenAPI key (`tsk_…`). Powers 2D + 3D. |
+| `TRIPO_SECRET_KEY` | **Yes** (for generation) | Tripo OpenAPI key (`tsk_…`). Powers 2D + 3D. (`TRIPO_API_KEY` works as a legacy fallback.) |
+| `TRIPO_CLIENT_ID` | Optional | Tripo client id (OAuth/realtime only; REST uses the secret key). |
 | `NEXT_PUBLIC_SUPABASE_URL` | Yes (for accounts) | Supabase project URL. |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes (for accounts) | Supabase anon/publishable key. |
 | `NEXT_PUBLIC_SITE_URL` | Recommended | Absolute origin for share/OG links (Vercel sets `VERCEL_URL` automatically). |
@@ -41,7 +42,7 @@ npm run build                # production build (run before deploying)
 | `NEXT_PUBLIC_STRIPE_ENABLED` | Optional | `true` only after Stripe is connected. Default `false`. |
 | `NEXT_PUBLIC_APP_URL`, `STRIPE_*` | Future | Placeholders for connecting Stripe later (not required now). |
 
-The app runs without keys (guest mode + local closet), but generation needs `TRIPO_API_KEY`
+The app runs without keys (guest mode + local closet), but generation needs `TRIPO_SECRET_KEY`
 and accounts need Supabase.
 
 ---
@@ -49,7 +50,8 @@ and accounts need Supabase.
 ## Tripo setup (2D + 3D)
 
 1. Create an account at [platform.tripo3d.ai](https://platform.tripo3d.ai) and generate an
-   **OpenAPI key** (starts with `tsk_`). Put it in `TRIPO_API_KEY`.
+   **OpenAPI key** (starts with `tsk_`). Put it in `TRIPO_SECRET_KEY` (and optionally
+   `TRIPO_CLIENT_ID`). `TRIPO_API_KEY` is still accepted as a legacy fallback.
 2. Add **API credits** (separate from website credits).
 3. 2D model selection / credit cap / aspect ratio live in **`lib/tripo-2d-config.ts`**.
    Default: "Nano Banana" (`gemini_2.5_flash_image_preview`, ~3 credits, 3:4, 1 image).

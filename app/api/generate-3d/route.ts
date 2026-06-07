@@ -1,7 +1,23 @@
 import { NextResponse } from "next/server";
+import {
+  createTripoTask,
+  describeTripoReason,
+  getErrorMessage,
+  getImageBuffer,
+  getTripoApiKey,
+  hasTripoApiKey,
+  logTripoDebug,
+  pollTripoTask,
+  TripoApiError,
+  tripoKeyFingerprint,
+  uploadImageBufferToTripo,
+  type TripoTaskData,
+} from "@/lib/tripo-client";
 
 export const runtime = "nodejs";
-export const maxDuration = 600;
+// 3D reconstruction takes a while. Hosts cap this (Vercel: 60s hobby / 300s pro);
+// the poll timeout below stays just under maxDuration so we fail cleanly, never hang.
+export const maxDuration = 300;
 
 type ClothingItem = {
   id: string;
@@ -10,401 +26,231 @@ type ClothingItem = {
   imageUrl?: string;
 };
 
-type BodyProfile = {
-  age?: string;
-  bodyType?: string;
-  gender?: string;
-  ethnicity?: string;
-  hair?: string;
-  hairColor?: string;
-  hairStyle?: string;
-  height?: string;
-  skinTone?: string;
-  styleAesthetic?: string;
-  weight?: string;
-  clothingNotes?: string;
+type BodyProfile = Record<string, unknown> & {
+  sourceImageUrl?: string;
 };
 
 type Generate3DRequestBody = {
+  // The selected completed 2D look — the PRIMARY input for Tripo image-to-3D.
+  imageUrl?: string;
+  sourceImageUrl?: string;
+  // Metadata only (preserved for traceability; the 2D image carries the outfit).
+  sourceLookId?: string;
   outfit?: Record<string, ClothingItem>;
   bodyProfile?: BodyProfile;
 };
 
-type MeshyCreateTaskResponse = {
-  result?: string;
-  message?: string;
-};
+const pollIntervalMs = 4000;
+const pollTimeoutMs = 285 * 1000;
 
-type MeshyTaskResponse = {
-  id?: string;
-  status?: string;
-  progress?: number;
-  model_urls?: Record<string, string | undefined>;
-  thumbnail_url?: string;
-  task_error?: {
-    message?: string;
-  };
-  consumed_credits?: number;
-};
-
-const MESHY_BASE_URL = "https://api.meshy.ai/openapi/v2";
-const categoryOrder = ["Top", "Bottom", "Layer", "Shoes", "Accessories"];
-const meshyTerminalFailures = new Set(["FAILED", "CANCELED", "EXPIRED"]);
-const meshyPollIntervalMs = 5000;
-const meshyPollTimeoutMs = 4 * 60 * 1000;
-const maxUserMeshyInputChars = 400;
-const maxMeshyPromptWords = 760;
-
-class MeshyApiError extends Error {
-  status: number;
-  body: unknown;
-
-  constructor(status: number, statusText: string, body: unknown) {
-    const message = normalizeMeshyErrorBody(body) || statusText;
-    super(`Meshy returned ${status}: ${message}`);
-    this.name = "MeshyApiError";
-    this.status = status;
-    this.body = body;
+/** Tripo 3D output can land under a few keys depending on model/version. */
+function getModelUrl(task: TripoTaskData): string {
+  const output = (task.output || {}) as Record<string, unknown>;
+  const candidates = [
+    output.pbr_model,
+    output.model,
+    output.base_model,
+    output.model_glb,
+    output.glb,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate) return candidate;
   }
-}
-
-function normalizeMeshyErrorBody(body: unknown) {
-  if (typeof body === "string") return body;
-  if (!body || typeof body !== "object") return "";
-
-  const record = body as Record<string, unknown>;
-  if (typeof record.message === "string") return record.message;
-  if (typeof record.error === "string") return record.error;
-  if (record.detail) return JSON.stringify(record.detail);
-
-  return JSON.stringify(record);
-}
-
-function getErrorMessage(error: unknown) {
-  if (error instanceof Error) return error.message;
-
-  try {
-    return JSON.stringify(error);
-  } catch {
-    return String(error);
-  }
-}
-
-function safeText(value: unknown, fallback = "", limit = 80) {
-  if (typeof value !== "string") return fallback;
-  return value.trim().replace(/\s+/g, " ").slice(0, limit) || fallback;
-}
-
-function trimUserInputForMeshy(input: unknown, maxChars = maxUserMeshyInputChars) {
-  if (typeof input !== "string") return "";
-  return input.replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim().slice(0, maxChars);
-}
-
-function estimateWordCount(prompt: string) {
-  return prompt.trim().split(/\s+/).filter(Boolean).length;
-}
-
-function validateMeshyPromptLength(prompt: string) {
-  const words = prompt.trim().split(/\s+/).filter(Boolean);
-  if (words.length <= maxMeshyPromptWords) return prompt;
-  return words.slice(0, maxMeshyPromptWords).join(" ");
-}
-
-function getSelectedGarments(outfit?: Record<string, ClothingItem>) {
-  return Object.values(outfit || {})
-    .filter((item) => item?.name && item?.category)
-    .sort((a, b) => {
-      const aIndex = categoryOrder.indexOf(a.category);
-      const bIndex = categoryOrder.indexOf(b.category);
-      return (aIndex === -1 ? 99 : aIndex) - (bIndex === -1 ? 99 : bIndex);
-    })
-    .slice(0, 5);
-}
-
-function buildOutfitDescription(outfit?: Record<string, ClothingItem>, profile: BodyProfile = {}) {
-  const garments = getSelectedGarments(outfit);
-  const notes = trimUserInputForMeshy(profile.clothingNotes);
-
-  if (garments.length > 0) {
-    const garmentText = garments
-      .map((item) => {
-        const category = item.category.toLowerCase();
-        const name = safeText(item.name, "wardrobe item", 70);
-        return `${category}: ${name}, preserve its visible color and fabric/material details`;
-      })
-      .join("; ");
-    return notes ? `${garmentText}; styling notes: ${notes}` : garmentText;
-  }
-
-  return notes || "cream soft cotton t-shirt, medium blue denim jeans, white leather sneakers";
-}
-
-function buildModelPreferenceDescription(profile: BodyProfile = {}) {
-  const preferences = [
-    safeText(profile.gender, "", 40) && `gender/presentation: ${safeText(profile.gender, "", 40)}`,
-    safeText(profile.ethnicity, "", 60) && `ethnicity/appearance preference: ${safeText(profile.ethnicity, "", 60)}`,
-    safeText(profile.height, "", 40) && `height: ${safeText(profile.height, "", 40)}`,
-    safeText(profile.weight, "", 40) && `weight/proportion reference: ${safeText(profile.weight, "", 40)}`,
-    trimUserInputForMeshy(profile.age, 40) && `age: ${trimUserInputForMeshy(profile.age, 40)}`,
-    trimUserInputForMeshy(profile.bodyType, 80) && `body type/build: ${trimUserInputForMeshy(profile.bodyType, 80)}`,
-    trimUserInputForMeshy(profile.hairColor, 60) && `hair color: ${trimUserInputForMeshy(profile.hairColor, 60)}`,
-    trimUserInputForMeshy(profile.hairStyle || profile.hair, 80) && `hair style: ${trimUserInputForMeshy(profile.hairStyle || profile.hair, 80)}`,
-    trimUserInputForMeshy(profile.skinTone, 80) && `skin tone: ${trimUserInputForMeshy(profile.skinTone, 80)}`,
-    trimUserInputForMeshy(profile.styleAesthetic, 120) && `general style/aesthetic: ${trimUserInputForMeshy(profile.styleAesthetic, 120)}`,
-  ].filter(Boolean);
-
-  return preferences.length
-    ? preferences.join("; ")
-    : "adult fashion model, average height, average build, neutral appearance";
-}
-
-function buildMeshyPrompt(outfit?: Record<string, ClothingItem>, profile: BodyProfile = {}) {
-  const outfitDescription = buildOutfitDescription(outfit, profile);
-  const modelPreferences = buildModelPreferenceDescription(profile);
-  const prompt = [
-    `Create a full-body full-color textured 3D fashion model wearing: ${outfitDescription}.`,
-    `Model preferences: ${modelPreferences}.`,
-    "The clothing must have realistic colors and materials: visible fabric texture, natural folds, clean realistic shading, PBR-style materials, soft cotton shirt texture, blue denim texture when jeans are used, and white leather sneaker material when sneakers are used.",
-    "Use natural skin tone and hair color/texture detail when possible. Make a colored outfit, not gray clay.",
-    "Do not create a gray clay sculpt, monochrome statue, untextured mannequin, plastic mannequin, blank material model, or missing textures.",
-    "Neutral standing A-pose, centered, head-to-toe visible, realistic proportions, clean topology, web-ready GLB style.",
-  ].join(" ");
-
-  const cleanPrompt = prompt.replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim();
-  const validatedPrompt = validateMeshyPromptLength(cleanPrompt);
-
-  logMeshyDebug("prompt built", {
-    wordCount: estimateWordCount(validatedPrompt),
-    userNotesChars: trimUserInputForMeshy(profile.clothingNotes).length,
-  });
-
-  return validatedPrompt;
-}
-
-function getSupportedTextureImageUrl(outfit?: Record<string, ClothingItem>) {
-  const imageUrl = getSelectedGarments(outfit).find((item) => item.imageUrl)?.imageUrl;
-  if (!imageUrl) return "";
-
-  if (/^data:image\/(png|jpeg|jpg);base64,/i.test(imageUrl)) return imageUrl;
-  if (/^https?:\/\/.+\.(png|jpe?g)(\?.*)?$/i.test(imageUrl)) return imageUrl;
-
   return "";
 }
 
-function buildMeshyPreviewPayload(prompt: string) {
-  return {
-    mode: "preview",
-    prompt,
-    ai_model: "latest",
-    model_type: "standard",
-    topology: "triangle",
-    target_polycount: 30000,
-    pose_mode: "a-pose",
-    target_formats: ["glb"],
-    auto_size: true,
-    origin_at: "bottom",
-  };
+function getModelThumbnail(task: TripoTaskData): string {
+  const output = (task.output || {}) as Record<string, unknown>;
+  const rendered = output.rendered_image;
+  return typeof rendered === "string" ? rendered : "";
 }
 
-function buildMeshyRefinePayload(previewTaskId: string, prompt: string, outfit?: Record<string, ClothingItem>) {
-  const textureImageUrl = getSupportedTextureImageUrl(outfit);
+function getModelFileType(modelUrl: string): string {
+  const clean = modelUrl.split("?")[0].toLowerCase();
+  const match = clean.match(/\.([a-z0-9]+)$/);
+  return match ? match[1] : "glb";
+}
+
+/** Resolve the 2D source image from whichever field the client provided. */
+function resolveSourceImage(body: Generate3DRequestBody): string {
+  return (
+    body.imageUrl ||
+    body.sourceImageUrl ||
+    body.bodyProfile?.sourceImageUrl ||
+    ""
+  ).trim();
+}
+
+async function generate3DFromImage(apiKey: string, sourceImageUrl: string) {
+  // 1. Resolve the 2D image (data: URL or http URL) into real bytes.
+  const buffer = await getImageBuffer(sourceImageUrl, "selected 2D look");
+
+  // 2. Upload it to Tripo and get an image token.
+  const file = await uploadImageBufferToTripo(apiKey, buffer, "source-2d-look", "image/png");
+
+  // 3. Create an image-to-model task. The uploaded 2D image is the sole input —
+  //    Tripo reconstructs the garments + body directly from it, so a faithful 2D
+  //    preview yields a faithful 3D model (no generic text fallback).
+  const modelVersion = process.env.TRIPO_MODEL_VERSION?.trim();
   const payload: Record<string, unknown> = {
-    mode: "refine",
-    preview_task_id: previewTaskId,
-    ai_model: "latest",
-    enable_pbr: true,
-    target_formats: ["glb"],
+    type: "image_to_model",
+    file: { type: file.type, file_token: file.file_token },
+    texture: true,
+    pbr: true,
     auto_size: true,
-    origin_at: "bottom",
+    orientation: "align_image",
   };
+  if (modelVersion) payload.model_version = modelVersion;
 
-  if (textureImageUrl) {
-    payload.texture_image_url = textureImageUrl;
-  } else {
-    payload.texture_prompt = prompt.slice(0, 600);
-  }
-
-  return payload;
-}
-
-function getMeshyModelUrl(task: MeshyTaskResponse) {
-  return task.model_urls?.glb || task.model_urls?.gltf || task.model_urls?.fbx || "";
-}
-
-function getModelFileType(modelUrl: string) {
-  const cleanUrl = modelUrl.split("?")[0].toLowerCase();
-  const match = cleanUrl.match(/\.([a-z0-9]+)$/);
-  return match ? match[1] : "unknown";
-}
-
-function logMeshyDebug(label: string, data: Record<string, unknown>) {
-  console.log(`[Meshy] ${label}`, data);
-}
-
-async function meshyFetch<T>(path: string, apiKey: string, init: RequestInit = {}): Promise<T> {
-  const url = `${MESHY_BASE_URL}${path}`;
-  const payloadForLog = init.body ? JSON.parse(String(init.body)) : null;
-  logMeshyDebug("request", {
-    method: init.method || "GET",
-    url,
-    payload: payloadForLog,
+  logTripoDebug("3D generation plan", {
+    endpoint: "/task",
+    taskType: "image_to_model",
+    modelVersion: modelVersion || "(provider default)",
+    sourceImageKind: sourceImageUrl.startsWith("data:") ? "data-url" : "http-url",
+    fileType: file.type,
+    texture: true,
+    pbr: true,
   });
 
-  const response = await fetch(url, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-      ...(init.headers || {}),
-    },
-  });
-
-  const body = (await response.json().catch(async () => ({
-    message: await response.text().catch(() => response.statusText),
-  }))) as T;
-
-  logMeshyDebug("response", {
-    status: response.status,
-    body,
-  });
-
-  if (!response.ok) {
-    throw new MeshyApiError(response.status, response.statusText, body);
-  }
-
-  return body;
-}
-
-async function createMeshyTask(apiKey: string, payload: Record<string, unknown>) {
-  const response = await meshyFetch<MeshyCreateTaskResponse>("/text-to-3d", apiKey, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.result) {
-    throw new Error(response.message || "Meshy did not return a task id.");
-  }
-
-  logMeshyDebug("task created", {
-    taskId: response.result,
-    mode: payload.mode,
-  });
-
-  return response.result;
-}
-
-async function getMeshyTask(apiKey: string, taskId: string) {
-  const task = await meshyFetch<MeshyTaskResponse>(`/text-to-3d/${taskId}`, apiKey, {
-    method: "GET",
-  });
-
-  logMeshyDebug("task status", {
-    taskId,
-    status: task.status,
-    progress: task.progress,
-    modelFormats: task.model_urls ? Object.keys(task.model_urls) : [],
-    error: task.task_error?.message || null,
-  });
-
-  return task;
-}
-
-async function pollMeshyTask(apiKey: string, taskId: string, label: string) {
-  const startedAt = Date.now();
-
-  while (Date.now() - startedAt < meshyPollTimeoutMs) {
-    const task = await getMeshyTask(apiKey, taskId);
-
-    if (task.status === "SUCCEEDED") return task;
-
-    if (task.status && meshyTerminalFailures.has(task.status)) {
-      throw new Error(task.task_error?.message || `Meshy ${label} task ${task.status}.`);
+  // 4. Create the task, then poll until a model URL is ready.
+  let taskId: string;
+  try {
+    taskId = await createTripoTask(apiKey, payload, {
+      type: "image_to_model",
+      file: { type: file.type, file_token: "<token>" },
+      model_version: modelVersion || undefined,
+    });
+  } catch (error) {
+    // If `orientation` (an optional field) is ever rejected, retry without it so
+    // an optional knob can never break 3D generation.
+    const status = error instanceof TripoApiError ? error.status : 0;
+    if (status >= 400 && status < 500) {
+      logTripoDebug("image_to_model rejected, retrying minimal payload", {
+        status,
+        message: getErrorMessage(error),
+      });
+      const minimal: Record<string, unknown> = {
+        type: "image_to_model",
+        file: { type: file.type, file_token: file.file_token },
+        texture: true,
+        pbr: true,
+      };
+      if (modelVersion) minimal.model_version = modelVersion;
+      taskId = await createTripoTask(apiKey, minimal, { type: "image_to_model" });
+    } else {
+      throw error;
     }
-
-    await new Promise((resolve) => setTimeout(resolve, meshyPollIntervalMs));
   }
 
-  throw new Error("3D generation is taking longer than expected. Please try again.");
-}
+  const { task, result: modelUrl } = await pollTripoTask<string>(
+    apiKey,
+    taskId,
+    getModelUrl,
+    { intervalMs: pollIntervalMs, timeoutMs: pollTimeoutMs, label: "image_to_model" }
+  );
 
-async function generateMeshyModel(
-  apiKey: string,
-  outfit: Record<string, ClothingItem> | undefined,
-  bodyProfile: BodyProfile
-) {
-  const prompt = buildMeshyPrompt(outfit, bodyProfile);
-  const previewPayload = buildMeshyPreviewPayload(prompt);
-  const previewTaskId = await createMeshyTask(apiKey, previewPayload);
-  const previewTask = await pollMeshyTask(apiKey, previewTaskId, "preview");
-
-  const refinePayload = buildMeshyRefinePayload(previewTask.id || previewTaskId, prompt, outfit);
-  const refineTaskId = await createMeshyTask(apiKey, refinePayload);
-  const refineTask = await pollMeshyTask(apiKey, refineTaskId, "refine");
-  const modelUrl = getMeshyModelUrl(refineTask);
-
-  if (!modelUrl) {
-    throw new Error("Meshy finished but did not return a viewer-ready model URL.");
-  }
+  logTripoDebug("3D generation complete", {
+    taskId,
+    modelUrl,
+    consumedCredit: task.consumed_credit ?? task.consumed_credits ?? null,
+  });
 
   return {
-    provider: "meshy",
-    previewTaskId,
-    taskId: refineTask.id || refineTaskId,
+    taskId,
     modelUrl,
     format: getModelFileType(modelUrl),
-    promptUsed: prompt,
-    metadata: {
-      previewProgress: previewTask.progress,
-      refineProgress: refineTask.progress,
-      thumbnailUrl: refineTask.thumbnail_url || previewTask.thumbnail_url || null,
-      consumedCredits: refineTask.consumed_credits ?? null,
-    },
+    thumbnailUrl: getModelThumbnail(task),
   };
 }
 
 export async function POST(request: Request) {
   try {
-    const apiKey = process.env.MESHY_API_KEY;
-
-    if (!apiKey || apiKey.includes("your_meshy")) {
+    if (!hasTripoApiKey()) {
       return NextResponse.json(
         {
           success: false,
-          provider: "meshy",
+          provider: "tripo",
           needsApiKey: true,
           message:
-            "Add MESHY_API_KEY to .env.local, then restart the dev server to enable Meshy 3D model generation.",
+            "Tripo 3D generation is not configured. Add TRIPO_SECRET_KEY and TRIPO_CLIENT_ID to .env.local, then restart the dev server.",
         },
         { status: 400 }
       );
     }
 
+    const apiKey = getTripoApiKey();
     const body = (await request.json()) as Generate3DRequestBody;
-    const result = await generateMeshyModel(apiKey, body.outfit, body.bodyProfile || {});
+    const sourceImageUrl = resolveSourceImage(body);
+
+    logTripoDebug("3D request received", {
+      hasSourceImage: Boolean(sourceImageUrl),
+      sourceLookId: body.sourceLookId || null,
+      outfitCategories: body.outfit ? Object.keys(body.outfit) : [],
+      keyFingerprint: tripoKeyFingerprint(),
+    });
+
+    // No fallback to generic text-to-3D: 3D MUST be built from the selected 2D
+    // result, otherwise it would ignore the uploaded outfit (the whole bug).
+    if (!sourceImageUrl) {
+      return NextResponse.json(
+        {
+          success: false,
+          provider: "tripo",
+          message:
+            "Generate a 2D outfit preview first, then send that look to 3D — the 3D model is built from your selected 2D image.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const result = await generate3DFromImage(apiKey, sourceImageUrl);
 
     return NextResponse.json({
       success: true,
-      provider: "meshy",
+      provider: "tripo",
       taskId: result.taskId,
-      previewTaskId: result.previewTaskId,
       modelUrl: result.modelUrl,
       generatedModelUrl: result.modelUrl,
       format: result.format,
-      promptUsed: result.promptUsed,
-      metadata: result.metadata,
-      message: "3D model ready. Loading 3D model into viewer...",
+      thumbnailUrl: result.thumbnailUrl,
+      // Echo source metadata back so the client can attach it to the job record.
+      source: {
+        sourceLookId: body.sourceLookId || null,
+        sourceImageUsed: true,
+        outfitCategories: body.outfit ? Object.keys(body.outfit) : [],
+      },
+      message: "3D model ready. Loading it into the viewer...",
     });
   } catch (error) {
     const message = getErrorMessage(error);
-    console.error("Meshy 3D generation route error:", error);
+    const reason = error instanceof TripoApiError ? error.reason : "error";
+    const status = error instanceof TripoApiError ? error.status : 500;
+    const hint = describeTripoReason(reason);
+
+    console.error("[Tripo] 3D generation route error", {
+      reason,
+      status,
+      message,
+      body: error instanceof TripoApiError ? error.body : undefined,
+    });
+
+    const httpStatus =
+      reason === "openai_backend_billing_limit" || reason === "tripo_insufficient_credits"
+        ? 402
+        : status >= 400 && status < 600
+          ? status
+          : 500;
 
     return NextResponse.json(
       {
         success: false,
-        provider: "meshy",
-        message: `3D generation failed: ${message}`,
+        provider: "tripo",
+        reason,
+        message: hint
+          ? `Tripo 3D generation failed: ${message} — ${hint}`
+          : `Tripo 3D generation failed: ${message}`,
       },
-      { status: 500 }
+      { status: httpStatus }
     );
   }
 }

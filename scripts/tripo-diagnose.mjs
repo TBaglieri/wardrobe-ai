@@ -58,7 +58,7 @@ async function tripo(path, key, init = {}) {
 
 async function main() {
   const env = loadEnv();
-  const key = env.TRIPO_API_KEY;
+  const key = env.TRIPO_SECRET_KEY || env.TRIPO_API_KEY;
   const model = (env.TRIPO_IMAGE_MODEL || DEFAULT_MODEL).trim();
   const doGenerate = process.argv.includes("--generate");
 
@@ -68,8 +68,8 @@ async function main() {
   console.log("Image model     :", model, OPENAI_BACKED.has(model) ? "(OpenAI-backed!)" : "(Tripo-native)");
   console.log("");
 
-  if (!key || key.includes("your_tripo")) {
-    console.error("✗ TRIPO_API_KEY is missing/placeholder. Add it to .env.local.");
+  if (!key || key.includes("your_tripo") || key.includes("your_secret")) {
+    console.error("✗ TRIPO_SECRET_KEY is missing/placeholder. Add it to .env.local.");
     process.exit(1);
   }
   if (OPENAI_BACKED.has(model)) {
