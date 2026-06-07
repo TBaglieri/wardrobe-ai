@@ -2,7 +2,8 @@
  * Shared Tripo REST client primitives.
  *
  * The app uses Tripo for BOTH 2D image generation (`/api/try-on`) and 3D model
- * generation (`/api/generate-3d`). This module is the single source of truth for:
+ * generation (async: `/api/3d/jobs/start` + `/api/3d/jobs/[taskId]/status`).
+ * This module is the single source of truth for:
  *   - resolving the API key (TRIPO_SECRET_KEY, with TRIPO_API_KEY as a legacy
  *     backward-compatible alias),
  *   - calling the Tripo OpenAPI,

@@ -90,6 +90,11 @@ const closetStorageLimitBytes = planLimits.closetStorageBytes;
 const quick2DProvider = "tripo";
 const threeDProvider = "tripo";
 
+// Async 3D polling: statuses still "in progress", and when to give up on a job
+// that never reported completion (stale guard, ~25 min).
+const ACTIVE_3D_STATUSES = new Set(["queued", "generating", "texturing"]);
+const THREE_D_STALE_MS = 25 * 60 * 1000;
+
 type AppPage = "studio2d" | "studio3d" | "closet" | "settings";
 type ClosetPageFilter = "All" | ClothingCategory;
 
@@ -244,6 +249,8 @@ type ThreeDJob = {
   id: string;
   message: string;
   modelUrl?: string;
+  resultModelFormat?: string;
+  tripoTaskId?: string;
   prompt?: string;
   provider: "meshy" | "tripo" | "openai" | "other";
   sourceImageUrl?: string;
@@ -324,6 +331,8 @@ function toPersistedThreeDJob(job: ThreeDJob): ThreeDJob {
     inputImageUrl: persistableUrl(job.inputImageUrl),
     message: job.message,
     modelUrl: persistableUrl(job.modelUrl),
+    resultModelFormat: job.resultModelFormat,
+    tripoTaskId: job.tripoTaskId,
     prompt: job.prompt,
     provider: job.provider,
     sourceImageUrl: persistableUrl(job.sourceImageUrl),
@@ -1327,6 +1336,10 @@ export default function Home() {
   const [selectedClosetItemIds, setSelectedClosetItemIds] = useState<string[]>([]);
 
   const hydratedRef = useRef(false);
+  // Refs so the single 3D polling loop always reads current jobs + page without
+  // resetting the interval on every state change.
+  const threeDJobsRef = useRef<ThreeDJob[]>([]);
+  const activePageRef = useRef<AppPage>("studio2d");
   const accountEmail = authUser?.email || profile.email || "guest";
   const planUser = {
     email: accountEmail,
@@ -1660,6 +1673,42 @@ export default function Home() {
       .forEach((job) => void deleteJobAsset(job.id));
     safeSetJobs("wardrobe-ai-3d-jobs", retained.map(toPersistedThreeDJob));
   }, [threeDJobs]);
+
+  // Keep refs in sync for the polling loop (so it never resets the interval).
+  useEffect(() => {
+    threeDJobsRef.current = threeDJobs;
+  }, [threeDJobs]);
+
+  useEffect(() => {
+    activePageRef.current = activePage;
+  }, [activePage]);
+
+  // Single async 3D polling loop: every 6s, check each in-progress job's Tripo
+  // status via the lightweight status endpoint. Runs once (empty deps), reads
+  // current jobs through a ref, never overlaps ticks, and cleans up on unmount.
+  // Resumes automatically after a refresh for any job restored as still-running.
+  useEffect(() => {
+    let inFlight = false;
+    const tick = async () => {
+      if (inFlight) return;
+      const active = threeDJobsRef.current.filter(
+        (job) => ACTIVE_3D_STATUSES.has(job.status) && job.tripoTaskId
+      );
+      if (!active.length) return;
+      inFlight = true;
+      try {
+        await Promise.all(active.map((job) => pollThreeDJob(job)));
+      } finally {
+        inFlight = false;
+      }
+    };
+    const interval = window.setInterval(() => {
+      void tick();
+    }, 6000);
+    void tick();
+    return () => window.clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!hydratedRef.current) return;
@@ -2248,187 +2297,298 @@ export default function Home() {
         : `3d-${Date.now()}`;
     const sourceOutfit = look.outfit || outfit;
     const sourceNotes = look.notes || clothingNotes;
-    const jobPrompt =
-      sourceNotes ||
-      `Full-body 3D outfit model from ${look.id ? "selected 2D look" : "current outfit"}.`;
-    setSelected3DJobId(jobId);
-    setThreeDJobs((current) => [
-      {
-        createdAt: new Date().toISOString(),
-        id: jobId,
-        inputImageUrl: look.imageUrl,
-        message: "Queued for 3D generation.",
+    const jobPrompt = sourceNotes || "Full-body 3D outfit model from the selected 2D look.";
+
+    if (process.env.NODE_ENV !== "production") {
+      console.log("[wardrobe] 3D start →", {
         provider: threeDProvider,
-        prompt: jobPrompt,
-        sourceImageUrl: look.imageUrl,
-        sourceMeta: {
-          lookId: look.id,
-          outfitCategories: Object.keys(sourceOutfit),
-          outfitItemIds: Object.values(sourceOutfit).map((item) => item.id),
-          styleNotes: sourceNotes,
-          modelIdentity: look.identity,
-          twoDPrompt: look.prompt,
-        },
-        status: "generating",
-      },
-      ...current,
-    ]);
-    setGenerationJobs((current) => [
-      {
-        createdAt: new Date().toISOString(),
-        id: jobId,
-        inputImageUrl: look.imageUrl,
-        outfitItems: sourceOutfit,
-        prompt: jobPrompt,
-        provider: threeDProvider,
-        status: "generating",
-        type: "3d",
-      },
-      ...current,
-    ]);
-    setGenerationMessage("Starting 3D generation...");
+        sourceLookId: look.id,
+        sourceImageKind: look.imageUrl.startsWith("data:")
+          ? "data-url ✓"
+          : look.imageUrl.startsWith("http")
+            ? "http ✓"
+            : "unusable ✗",
+        outfitCategories: Object.keys(sourceOutfit),
+      });
+    }
 
     try {
-      const statusMessages = [
-        "Starting 3D generation...",
-        "Building your outfit model...",
-        "Texturing and finalizing...",
-        "Loading 3D model into viewer...",
-      ];
-      let statusIndex = 0;
-      const statusTimer = window.setInterval(() => {
-        statusIndex = Math.min(statusIndex + 1, statusMessages.length - 1);
-        setGenerationMessage(statusMessages[statusIndex]);
-        if (statusIndex >= 2) {
-          setThreeDJobs((current) =>
-            current.map((job) =>
-              job.id === jobId ? { ...job, message: statusMessages[statusIndex], status: "texturing" } : job
-            )
-          );
-          setGenerationJobs((current) =>
-            current.map((job) =>
-              job.id === jobId ? { ...job, status: "texturing" } : job
-            )
-          );
-        }
-      }, 10000);
-
-      const requestPayload = {
-        // The selected 2D look is the PRIMARY input for Tripo image-to-3D — a
-        // faithful 2D preview yields a faithful 3D model.
-        imageUrl: look.imageUrl,
-        sourceLookId: look.id,
-        outfit: sourceOutfit,
-        // Metadata only (the 2D image carries the outfit + identity); preserved
-        // on the job for traceability.
-        bodyProfile: {
-          bodyType: modelPreferences.bodyType,
-          clothingNotes: sourceNotes,
-          ethnicity: profile.ethnicity,
-          gender: profile.gender,
-          hairColor: modelPreferences.hairColor,
-          hairStyle: modelPreferences.hairStyle,
-          height: formatHeightForPrompt(profile.height),
-          skinTone: modelPreferences.skinTone || skinToneByEthnicity[profile.ethnicity],
-          styleAesthetic: modelPreferences.styleAesthetic,
-          weight: formatWeightForPrompt(profile.weight),
+      // Kick off the Tripo task and return FAST — never wait for the 1–3 min
+      // reconstruction. The polling loop tracks it to completion.
+      const response = await fetch("/api/3d/jobs/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source2DResultId: look.id,
           sourceImageUrl: look.imageUrl,
-        },
+          outfitMetadata: {
+            categories: Object.keys(sourceOutfit),
+            itemIds: Object.values(sourceOutfit).map((item) => item.id),
+          },
+          styleNotes: sourceNotes,
+          modelPreferences: { identity: look.identity, twoDPrompt: look.prompt },
+        }),
+      });
+      const payload = (await response.json()) as {
+        success?: boolean;
+        needsApiKey?: boolean;
+        message?: string;
+        job?: { tripoTaskId?: string; status?: ThreeDJob["status"] };
       };
 
-      if (process.env.NODE_ENV !== "production") {
-        console.log("[wardrobe] 3D generate →", {
+      const startedJob = payload.job;
+      if (!response.ok || !payload.success || !startedJob?.tripoTaskId) {
+        throw new Error(payload.message || "Could not start 3D generation.");
+      }
+
+      const tripoTaskId = startedJob.tripoTaskId;
+      const createdAt = new Date().toISOString();
+
+      // Record usage at successful START (a Tripo task now exists) so users can't
+      // spam-start jobs. The throw above runs BEFORE this, so a failed start
+      // never consumes the limit.
+      record3DGeneration(planUser);
+
+      setSelected3DJobId(jobId);
+      setThreeDJobs((current) => [
+        {
+          createdAt,
+          id: jobId,
+          tripoTaskId,
+          inputImageUrl: look.imageUrl,
+          message: "3D generation started. This usually takes 1–3 minutes.",
           provider: threeDProvider,
-          sourceLookId: look.id,
-          sourceImageKind: look.imageUrl.startsWith("data:")
-            ? "data-url ✓"
-            : look.imageUrl.startsWith("http")
-              ? "http ✓"
-              : "unusable ✗",
-          outfitCategories: Object.keys(sourceOutfit),
-        });
-      }
-
-      try {
-        const response = await fetch("/api/generate-3d", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(requestPayload),
-        });
-        const payload = (await response.json()) as {
-          generatedModelUrl?: string;
-          message?: string;
-          modelUrl?: string;
-          success?: boolean;
-        };
-
-        if (!response.ok || !payload.success) {
-          throw new Error(payload.message || "3D generation failed.");
-        }
-
-        const modelUrl = payload.generatedModelUrl || payload.modelUrl;
-        if (!modelUrl) {
-          throw new Error("The 3D model provider finished but did not return a model URL.");
-        }
-
-        setGenerationMessage("Loading 3D model into viewer...");
-        setGeneratedModelUrl(modelUrl);
-        setThreeDJobs((current) =>
-          current.map((job) =>
-            job.id === jobId
-              ? {
-                  ...job,
-                  completedAt: new Date().toISOString(),
-                  message: payload.message || "3D model ready.",
-                  modelUrl,
-                  status: "completed",
-                }
-              : job
-          )
-        );
-        setGenerationJobs((current) =>
-          current.map((job) =>
-            job.id === jobId
-              ? {
-                  ...job,
-                  completedAt: new Date().toISOString(),
-                  resultModelUrl: modelUrl,
-                  status: "completed",
-                }
-              : job
-          )
-        );
-        record3DGeneration(planUser);
-        setNotifications((current) => [
-          {
-            id: `${jobId}-ready`,
-            text: "Your 3D model is ready.",
+          prompt: jobPrompt,
+          sourceImageUrl: look.imageUrl,
+          sourceMeta: {
+            lookId: look.id,
+            outfitCategories: Object.keys(sourceOutfit),
+            outfitItemIds: Object.values(sourceOutfit).map((item) => item.id),
+            styleNotes: sourceNotes,
+            modelIdentity: look.identity,
+            twoDPrompt: look.prompt,
           },
-          ...current,
-        ]);
-        if (activePage !== "studio3d") {
-          setUnread3DCount((count) => count + 1);
-        }
-        setGenerationMessage(payload.message || "3D model ready.");
-      } finally {
-        window.clearInterval(statusTimer);
-      }
+          status: (startedJob.status as ThreeDJob["status"]) || "generating",
+        },
+        ...current,
+      ]);
+      setGenerationJobs((current) => [
+        {
+          createdAt,
+          id: jobId,
+          inputImageUrl: look.imageUrl,
+          outfitItems: sourceOutfit,
+          prompt: jobPrompt,
+          provider: threeDProvider,
+          status: "generating",
+          type: "3d",
+        },
+        ...current,
+      ]);
+
+      showToast("3D model generation started", {
+        subtext: "You can keep using the app while it finishes.",
+        type: "success",
+      });
+      setGenerationMessage(
+        "3D model generation started. You can keep using the app while it finishes."
+      );
     } catch (error) {
-      const message = error instanceof Error ? error.message : "3D generation failed.";
-      setThreeDJobs((current) =>
-        current.map((job) =>
-          job.id === jobId ? { ...job, error: message, message, status: "failed" } : job
-        )
-      );
-      setGenerationJobs((current) =>
-        current.map((job) =>
-          job.id === jobId ? { ...job, error: message, status: "failed" } : job
-        )
-      );
+      // No Tripo task was created → usage was NOT recorded above.
+      const message =
+        error instanceof Error ? error.message : "Could not start 3D generation.";
+      showToast("3D generation didn’t start", { subtext: message, type: "error" });
       setGenerationMessage(message);
     } finally {
       setIsGenerating3D(false);
     }
+  }
+
+  // ---- Async 3D polling helpers --------------------------------------------
+
+  // Apply a status payload from /api/3d/jobs/[taskId]/status to a local job.
+  function applyThreeDStatus(
+    jobId: string,
+    update: {
+      status: ThreeDJob["status"];
+      resultModelUrl?: string;
+      resultModelFormat?: string;
+      error?: string;
+    }
+  ) {
+    const prev = threeDJobsRef.current.find((job) => job.id === jobId);
+    if (!prev) return;
+
+    if (update.status === "completed" && update.resultModelUrl) {
+      if (prev.status === "completed") return;
+      finishThreeDJob(jobId, {
+        status: "completed",
+        modelUrl: update.resultModelUrl,
+        modelFormat: update.resultModelFormat,
+      });
+      return;
+    }
+
+    if (update.status === "failed") {
+      if (prev.status === "failed") return;
+      finishThreeDJob(jobId, {
+        status: "failed",
+        error: update.error || "3D generation failed.",
+      });
+      return;
+    }
+
+    // Still running (queued/generating/texturing) — update the label if changed.
+    if (prev.status !== update.status) {
+      const message =
+        update.status === "queued"
+          ? "Queued for 3D generation…"
+          : update.status === "texturing"
+            ? "Texturing and finalizing…"
+            : "Building your 3D model… (1–3 minutes)";
+      setThreeDJobs((current) =>
+        current.map((job) =>
+          job.id === jobId ? { ...job, status: update.status, message } : job
+        )
+      );
+      setGenerationJobs((current) =>
+        current.map((job) =>
+          job.id === jobId ? { ...job, status: update.status } : job
+        )
+      );
+    }
+  }
+
+  function finishThreeDJob(
+    jobId: string,
+    result: {
+      status: "completed" | "failed";
+      modelUrl?: string;
+      modelFormat?: string;
+      error?: string;
+    }
+  ) {
+    const completedAt = new Date().toISOString();
+    setThreeDJobs((current) =>
+      current.map((job) =>
+        job.id === jobId
+          ? {
+              ...job,
+              status: result.status,
+              completedAt,
+              modelUrl: result.modelUrl || job.modelUrl,
+              resultModelFormat: result.modelFormat || job.resultModelFormat,
+              error: result.status === "failed" ? result.error : undefined,
+              message:
+                result.status === "completed"
+                  ? "3D model ready."
+                  : result.error || "3D generation failed.",
+            }
+          : job
+      )
+    );
+    setGenerationJobs((current) =>
+      current.map((job) =>
+        job.id === jobId
+          ? {
+              ...job,
+              status: result.status,
+              completedAt,
+              resultModelUrl: result.modelUrl || job.resultModelUrl,
+              error: result.status === "failed" ? result.error : undefined,
+            }
+          : job
+      )
+    );
+
+    if (result.status === "completed" && result.modelUrl) {
+      setGeneratedModelUrl(result.modelUrl);
+      setSelected3DJobId(jobId);
+      showToast("Your 3D model is ready.", {
+        subtext: "Open it in the 3D viewer.",
+        type: "success",
+      });
+      setNotifications((current) => [
+        { id: `${jobId}-ready-${Date.now()}`, text: "Your 3D model is ready." },
+        ...current,
+      ]);
+      if (activePageRef.current !== "studio3d") {
+        setUnread3DCount((count) => count + 1);
+      }
+    } else if (result.status === "failed") {
+      showToast("3D generation failed", {
+        subtext: result.error || "Please try again.",
+        type: "error",
+      });
+    }
+  }
+
+  // Poll one active job once. Keeps the job unchanged on transient/network errors
+  // (only a real Tripo "failed" status or the stale guard fails a running job).
+  async function pollThreeDJob(job: ThreeDJob) {
+    if (!job.tripoTaskId) return;
+    if (Date.now() - new Date(job.createdAt).getTime() > THREE_D_STALE_MS) {
+      finishThreeDJob(job.id, {
+        status: "failed",
+        error: "3D generation timed out (stale job). Please try again.",
+      });
+      return;
+    }
+    try {
+      const res = await fetch(
+        `/api/3d/jobs/${encodeURIComponent(job.tripoTaskId)}/status`
+      );
+      const payload = (await res.json()) as {
+        success?: boolean;
+        transient?: boolean;
+        message?: string;
+        job?: {
+          status: ThreeDJob["status"];
+          resultModelUrl?: string;
+          resultModelFormat?: string;
+          error?: string;
+        };
+      };
+      if (!payload.success || !payload.job) return; // soft error — retry next tick
+      applyThreeDStatus(job.id, payload.job);
+    } catch {
+      /* network blip — keep the job, retry on the next tick */
+    }
+  }
+
+  // Manual "Refresh status" button on a job card.
+  async function refreshThreeDJob(job: ThreeDJob) {
+    if (!job.tripoTaskId) return;
+    setGenerationMessage("Checking 3D status…");
+    await pollThreeDJob(job);
+  }
+
+  // "Retry" a failed job — re-run from the saved source 2D look/image.
+  function retryThreeDJob(job: ThreeDJob) {
+    const lookId = job.sourceMeta?.lookId;
+    const sourceLook =
+      (lookId ? generatedLooks.find((look) => look.id === lookId) : undefined) ||
+      generatedLooks.find((look) => look.imageUrl === job.sourceImageUrl);
+    if (sourceLook) {
+      void generate3DModel(sourceLook);
+      return;
+    }
+    if (job.sourceImageUrl) {
+      void generate3DModel({
+        createdAt: job.createdAt,
+        id: job.sourceMeta?.lookId || job.id,
+        imageUrl: job.sourceImageUrl,
+        notes: job.sourceMeta?.styleNotes || "",
+        outfit: {},
+        identity: job.sourceMeta?.modelIdentity,
+        prompt: job.sourceMeta?.twoDPrompt,
+      });
+      return;
+    }
+    setActivePage("studio2d");
+    setGenerationMessage(
+      "The original 2D look for this job is no longer available — generate a new 2D preview to retry."
+    );
   }
 
   function downloadAsset(url: string, filename: string) {
@@ -3273,6 +3433,35 @@ export default function Home() {
                           {job.message}
                         </p>
                       </button>
+                      {(job.status === "generating" ||
+                        job.status === "queued" ||
+                        job.status === "texturing") && (
+                        <button
+                          className="mt-3 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition active:translate-y-px"
+                          onClick={() => void refreshThreeDJob(job)}
+                          type="button"
+                        >
+                          Refresh status
+                        </button>
+                      )}
+                      {job.status === "failed" && (
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                          <button
+                            className="rounded-xl border border-zinc-950 bg-zinc-950 px-3 py-2 text-xs font-black text-white transition active:translate-y-px"
+                            onClick={() => retryThreeDJob(job)}
+                            type="button"
+                          >
+                            Retry
+                          </button>
+                          <button
+                            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition active:translate-y-px"
+                            onClick={() => void refreshThreeDJob(job)}
+                            type="button"
+                          >
+                            Refresh status
+                          </button>
+                        </div>
+                      )}
                       {job.modelUrl && (
                         <div className="mt-4 grid grid-cols-2 gap-2">
                           <button

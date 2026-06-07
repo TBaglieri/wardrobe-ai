@@ -107,19 +107,25 @@ local guest mode + IndexedDB.
 3. Add the environment variables above in **Project → Settings → Environment Variables**
    (at minimum `TRIPO_SECRET_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
    `NEXT_PUBLIC_SITE_URL`).
-4. Deploy. Vercel runs `npm run build`. API routes (`/api/try-on`, `/api/generate-3d`,
-   `/api/og`) run as serverless functions.
+4. Deploy. Vercel runs `npm run build`. API routes (`/api/try-on`, `/api/3d/jobs/start`,
+   `/api/3d/jobs/[taskId]/status`, `/api/og`) run as serverless functions and all return
+   quickly — **no long-running route, so Vercel Hobby works** (no Pro plan required for 3D).
 
-> ⚠️ **Tripo 3D timeout on Vercel Hobby — action needed before 3D works in production.**
-> 2D generation is fast and works on any plan. But Tripo **image-to-3D**
-> (`/api/generate-3d`) takes ~1–3 minutes and the route sets `export const maxDuration = 300`.
-> **Vercel Hobby caps serverless functions at 60s**, so 3D will time out there. To run 3D in
-> production, do **one** of:
-> - **Upgrade to Vercel Pro** (allows up to 300s), or
-> - **Refactor 3D to an async/background job:** have `/api/generate-3d` create the Tripo task
->   and return its `task_id` immediately, then poll for completion from the client (a small
->   `/api/generate-3d/status?taskId=…` route, or poll Tripo directly) until the model URL is
->   ready. See the `TODO(3d-timeout)` note in `app/api/generate-3d/route.ts`.
+### How 3D generation works (async polling)
+
+Tripo image-to-3D takes ~1–3 minutes, so the app never holds a request open that long:
+
+1. **`POST /api/3d/jobs/start`** uploads the selected 2D image, creates the Tripo
+   `image_to_model` task, and returns its `tripoTaskId` immediately (a few seconds).
+2. The 3D Studio adds the job as **generating** and persists it (localStorage + IndexedDB).
+3. The client polls **`GET /api/3d/jobs/[taskId]/status`** every ~6s. That route does a single
+   fast Tripo status read and normalizes it to `queued` / `generating` / `texturing` /
+   `completed` / `failed`. Polling stops on completion/failure and resumes after a refresh.
+4. On completion it saves the model URL, shows a **"Your 3D model is ready."** toast, and the
+   model opens in the viewer.
+
+Because both routes return in well under a second, **Vercel Hobby's 60s function cap is never
+hit** — the long reconstruction happens on Tripo's side and is observed via polling.
 
 ---
 
@@ -131,8 +137,9 @@ local guest mode + IndexedDB.
   garment images go to Supabase Storage / base64, not the Vercel filesystem.
 - **Payments are not live.** Pro is activated only via the dev override or, later, a real
   Stripe subscription.
-- **3D generation timeout:** Tripo image-to-3D needs up to ~3 min. Works locally and on
-  **Vercel Pro** (300s) but **times out on Vercel Hobby (60s)** — see the ⚠️ note in
-  *Deploy on Vercel*. Fix by upgrading to Pro or refactoring `/api/generate-3d` to async
-  polling (`TODO(3d-timeout)` in that file).
+- **3D generation is async.** Tripo image-to-3D still takes ~1–3 min, but the app starts the
+  job and polls a lightweight status endpoint, so it works on **Vercel Hobby** (no long
+  request, no Pro plan needed). Jobs are persisted client-side (localStorage + IndexedDB) and
+  resume after refresh; moving the job store to Supabase later is a drop-in (the status logic
+  in `lib/tripo-3d.ts` is reused).
 - **3D print export** is Pro-gated and only offered when Tripo returns a real printable file.
