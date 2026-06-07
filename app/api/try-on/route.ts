@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { buildCompleteWardrobePrompt } from "@/lib/wardrobe-outfit";
 import {
   createCompositeReferenceImage,
   normalizeImageToPng,
@@ -107,6 +106,7 @@ const DEFAULT_IMAGE_MODEL = "gemini_2.5_flash_image_preview";
 
 const pollIntervalMs = 2500;
 const pollTimeoutMs = 170 * 1000;
+// Tripo rejects over-long prompts (code 1004). 1024 is the known-safe ceiling.
 const maxTripoPromptChars = 1024;
 
 class TripoApiError extends Error {
@@ -251,11 +251,11 @@ type ImageReferencePlan = {
 // Canonical categories named in the prompt, in head-to-toe order.
 const SUMMARY_CATEGORIES = ["Top", "Bottom", "Shoes", "Layer", "Accessories"] as const;
 const MISSING_CATEGORY_NOTE: Record<string, string> = {
-  Top: "none, use a simple neutral top",
-  Bottom: "none, use simple neutral bottoms",
-  Shoes: "none, use clean minimal shoes",
-  Layer: "none, use no jacket unless style notes require it",
-  Accessories: "none, keep accessories minimal",
+  Top: "default neutral top",
+  Bottom: "default neutral bottoms",
+  Shoes: "default white sneakers",
+  Layer: "none",
+  Accessories: "none",
 };
 
 function normalizeSummaryCategory(category: string): (typeof SUMMARY_CATEGORIES)[number] | null {
@@ -277,6 +277,17 @@ function normalizeSummaryCategory(category: string): (typeof SUMMARY_CATEGORIES)
  * jacket unless style notes require it. Accessories reference: none, keep
  * accessories minimal."
  */
+// Per-category negative constraints so a selected reference can't be silently
+// swapped (e.g. uploaded red shorts replaced with denim, or the whistle dropped).
+// Terse, high-signal negatives for the categories the model most often gets
+// wrong (kept short to fit Tripo's prompt-length limit). A global "reproduce
+// exactly, no substitution" rule in the prompt covers every other category.
+const CATEGORY_NEGATIVE: Record<string, string> = {
+  Top: "keep its color and any logo/text",
+  Bottom: "keep its color; NOT denim, jeans, pants, or a skirt",
+  Accessories: "must be clearly visible, never omit",
+};
+
 function buildCategoryReferenceSummary(garments: ClothingItem[]) {
   const byCategory = new Map<string, ClothingItem>();
   for (const garment of garments) {
@@ -287,10 +298,13 @@ function buildCategoryReferenceSummary(garments: ClothingItem[]) {
   return SUMMARY_CATEGORIES.map((category) => {
     const item = byCategory.get(category);
     if (item && (item.imageUrl || item.name)) {
-      const uploaded = item.imageUrl ? "uploaded " : "";
-      return `${category} reference: ${uploaded}${safeText(item.name, "item", 60)}`;
+      const name = safeText(item.name, "selected item", 60);
+      const neg = CATEGORY_NEGATIVE[category];
+      return neg
+        ? `${category} REQUIRED: "${name}" (${neg})`
+        : `${category} REQUIRED: "${name}"`;
     }
-    return `${category} reference: ${MISSING_CATEGORY_NOTE[category]}`;
+    return `${category}: ${MISSING_CATEGORY_NOTE[category]}`;
   }).join(". ");
 }
 
@@ -302,44 +316,34 @@ function buildStyleNotes(bodyProfile: BodyProfile = {}) {
 }
 
 function buildTripo2DPrompt(
-  outfit: Record<string, ClothingItem> | undefined,
   bodyProfile: BodyProfile = {},
   garments: ClothingItem[],
-  referencePlan: ImageReferencePlan,
-  aspectRatio: string
+  aspectRatio: string,
+  mode: string
 ) {
   const modelPreferences = buildModelPreferenceDescription(bodyProfile);
   const styleNotes = buildStyleNotes(bodyProfile);
-  const wardrobePrompt = buildCompleteWardrobePrompt(outfit, {
-    modelDescription: modelPreferences,
-    style: styleNotes,
-  });
   const categorySummary = buildCategoryReferenceSummary(garments);
+  const boardNote =
+    mode === "composite"
+      ? "The reference image is a labeled board with one panel per required garment; dress the model in ALL panels and do not copy the board layout. "
+      : "";
 
-  // Map each uploaded reference to its category so multi-image models know what
-  // each picture is (e.g. "image[1] = Top: blue hoodie").
-  const referenceMapping = referencePlan.length
-    ? ` Reference images, in order: ${referencePlan
-        .map((ref, index) => `image[${index + 1}] = ${ref.description}`)
-        .join("; ")}.`
-    : "";
-
-  // Identity-first, anti-substitution prompt for realistic, 3D-ready full-body
-  // output. The person's identity and "wear every garment" rules lead so the
-  // model cannot quietly swap the person or drop the uploaded bottoms/shoes.
+  // Mandatory-constraint prompt, kept under Tripo's ~1024-char prompt limit (a
+  // longer prompt is rejected with code 1004). Identity + the REQUIRED outfit
+  // lead so they survive truncation; the uploaded references are constraints,
+  // NOT inspiration, so the bottom can't become denim and the accessory can't
+  // be dropped. A global "reproduce exactly" rule covers every category; the
+  // per-item negatives target the highest-risk swaps (bottom, accessories).
   return trimPromptForTripo(
-    `Create a photorealistic full-body fashion-model photograph of one real person wearing the selected outfit. ` +
-      `Use a ${aspectRatio} vertical image format and keep the entire body visible from head to toe, including the shoes and feet. ` +
-      `The model is front-facing, centered, standing in a neutral studio pose with arms slightly away from the torso, on a clean white or light gray studio background with even lighting. ` +
-      `Model identity and appearance (match this exact person — do NOT change their gender, skin tone, hair, build, or height): ${modelPreferences}. ` +
-      `Uploaded outfit references by category: ${categorySummary}.${referenceMapping} ` +
-      `Outfit details: ${wardrobePrompt.finalOutfitDescription}. ` +
-      `Dress the model in EVERY listed garment at the same time — the top, the bottom/pants, the shoes, and any layer or accessories must all appear together on the body. ` +
-      `Preserve each uploaded garment's exact color, pattern, silhouette, fabric and category; do not substitute, recolor, or omit any provided piece (especially the bottom/pants and shoes). ` +
-      `Only invent a piece for a category explicitly marked as "none"/missing. ` +
-      `Style notes: ${styleNotes || "none"}. ` +
-      `The result should look like real-life ecommerce fashion photography and be clean source material for 3D model generation. ` +
-      `Avoid: cropped body, hidden feet, hidden hands, cropped shoes, dramatic pose, busy background, harsh shadows, distorted anatomy, extra limbs, product-only image, flat lay, mannequin-only image, changing the person's identity, or omitting any selected garment.`
+    `Photorealistic full-body ecommerce fashion photo of ONE real person. ` +
+      `Uploaded clothing references are MANDATORY — reproduce each exactly; no substitution, recolor, or omission. ` +
+      `Model (match exactly; keep gender, skin tone, hair, build, height): ${modelPreferences}. ` +
+      `Required outfit: ${categorySummary}. ` +
+      boardNote +
+      `Style notes (secondary; do not override the references): ${styleNotes || "none"}. ` +
+      `${aspectRatio} vertical; full body head-to-toe including shoes and feet; front-facing neutral studio pose; clean light-gray studio background. ` +
+      `Avoid: denim unless the uploaded bottom is denim, recoloring garments, hidden or omitted accessories, swapping categories, changing the person, cropped feet.`
   );
 }
 
@@ -623,13 +627,16 @@ async function buildReferenceUploads(
   if (useComposite) {
     try {
       const composite = await createCompositeReferenceImage(
-        garmentRefs.map((g) => ({ label: g.label, buffer: g.buffer }))
+        garmentRefs.map((g) => ({
+          label: `${g.category.toUpperCase()} REQUIRED`,
+          buffer: g.buffer,
+        }))
       );
       files.push(await uploadPngToTripo(apiKey, composite, "outfit-reference-sheet"));
       referencePlan.push({
-        description: `a single labeled collage image — each labeled panel is a SEPARATE outfit piece by category (${garmentRefs
+        description: `a single labeled reference board; each labeled panel is a SEPARATE required garment by category (${garmentRefs
           .map((g) => g.category)
-          .join(", ")}). Treat every labeled panel as its own garment, put ALL of them on the model together, and match each panel's exact color, silhouette, and fabric`,
+          .join(", ")}). Do NOT copy the board layout — dress one realistic model in ALL of these required garments together, matching each panel's exact color, silhouette, and fabric`,
       });
       return { files, referencePlan, mode: "composite" };
     } catch (error) {
@@ -658,13 +665,13 @@ async function generate2DWithTripo(
   bodyProfile: BodyProfile
 ) {
   const garments = getSelectedGarments(outfit);
-  const { files, referencePlan, mode } = await buildReferenceUploads(
+  const { files, mode } = await buildReferenceUploads(
     apiKey,
     selected.maxReferenceFiles,
     garments
   );
 
-  const prompt = buildTripo2DPrompt(outfit, bodyProfile, garments, referencePlan, aspectRatio);
+  const prompt = buildTripo2DPrompt(bodyProfile, garments, aspectRatio, mode);
   const styleNotes = buildStyleNotes(bodyProfile);
   const modelPreferencesProvided =
     buildModelPreferenceDescription(bodyProfile) !== "adult fashion model with neutral appearance";
