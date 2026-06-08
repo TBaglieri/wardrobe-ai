@@ -88,7 +88,7 @@ const freeUploadLimitPerCategory = planLimits.freeUploadsPerCategory;
 const userInputCharLimit = 400;
 const maxClothingUploadBytes = planLimits.maxUploadBytes;
 const closetStorageLimitBytes = planLimits.closetStorageBytes;
-const quick2DProvider = "kling-piapi";
+const quick2DProvider = "fashn";
 const threeDProvider = "tripo";
 
 // Async 3D polling: statuses still "in progress", and when to give up on a job
@@ -267,7 +267,7 @@ type ThreeDJob = {
   durableModelStoredAt?: string;
   tripoTaskId?: string;
   prompt?: string;
-  provider: "meshy" | "tripo" | "openai" | "kling-piapi" | "other";
+  provider: "meshy" | "tripo" | "openai" | "kling-piapi" | "fashn" | "other";
   sourceImageUrl?: string;
   // Preserved source-of-truth metadata from the originating 2D look so the 3D
   // job can never be confused with a different/older look or default outfit.
@@ -290,7 +290,7 @@ type GenerationJob = {
   inputImageUrl?: string;
   outfitItems: Record<string, OutfitItem>;
   prompt: string;
-  provider: "meshy" | "tripo" | "openai" | "kling-piapi" | "other";
+  provider: "meshy" | "tripo" | "openai" | "kling-piapi" | "fashn" | "other";
   resultImageUrl?: string;
   resultModelUrl?: string;
   status: "queued" | "generating" | "texturing" | "completed" | "failed";
@@ -1280,9 +1280,23 @@ function buildSupportingItemNotes(outfit: Record<string, OutfitItem>): string {
   return parts.join("; ");
 }
 
-// Top/Bottom are direct Kling try-on inputs; the rest are best-effort guidance.
-function isDirectTryOnCategory(category: string): boolean {
-  return category === "Top" || category === "Bottom";
+// Resolve up to 2 direct FASHN references: the user's explicit picks (override),
+// else an auto-pick by practical priority (Top, Bottom, Layer, Shoes, Accessories).
+function resolveDirectRefIds(
+  outfit: Record<string, OutfitItem>,
+  override: string[]
+): string[] {
+  const selectedIds = new Set(
+    Object.values(outfit)
+      .filter((i) => i && (i.imageUrl || i.name))
+      .map((i) => i.id)
+  );
+  const valid = override.filter((id) => selectedIds.has(id)).slice(0, 2);
+  if (valid.length) return valid;
+  return ["Top", "Bottom", "Layer", "Shoes", "Accessories"]
+    .map((c) => outfit[c]?.id)
+    .filter((id): id is string => Boolean(id))
+    .slice(0, 2);
 }
 
 // Stable per-browser guest id for durable storage paths (guests have no user id).
@@ -1369,6 +1383,8 @@ export default function Home() {
   const [profile, setProfile] = useState<Profile>(defaultProfile);
   const [showProfile, setShowProfile] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<ClothingCategory>("Top");
+  // Up to 2 user-chosen direct FASHN references (item ids). Empty = auto-pick.
+  const [directRefOverride, setDirectRefOverride] = useState<string[]>([]);
   const [closetItems, setClosetItems] = useState<OutfitItem[]>([]);
   const [closetMessage, setClosetMessage] = useState("");
   const [clothingNotes, setClothingNotes] = useState("");
@@ -2332,9 +2348,9 @@ export default function Home() {
     setIsGenerating(true);
     setGeneratedImageUrl("");
     // Single 2D path: PiAPI Kling virtual try-on (base model + top/bottom images).
-    const modeLabel = "Virtual try-on preview";
+    const modeLabel = "AI Outfit Preview";
     const provider = quick2DProvider;
-    setGenerationMessage("Generating your virtual try-on preview...");
+    setGenerationMessage("Generating your AI outfit preview...");
     const jobId =
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
@@ -2379,13 +2395,14 @@ export default function Home() {
         });
       }
 
-      const response = await fetch("/api/try-on", {
+      const response = await fetch("/api/2d/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          // Note: the default mannequin image is intentionally NOT sent — the
-          // server ignores it for 2D realism and uses only real garment uploads.
           outfit,
+          // Up to 2 user-chosen direct FASHN references; the rest become prompt guidance.
+          directRefIds: resolveDirectRefIds(outfit, directRefOverride),
+          styleNotes: clothingNotes,
           bodyProfile: {
             age: modelPreferences.age,
             bodyType: modelPreferences.bodyType,
@@ -2449,7 +2466,7 @@ export default function Home() {
             : job
         )
       );
-      setGenerationMessage(payload.message || "Virtual try-on preview generated.");
+      setGenerationMessage(payload.message || "AI outfit preview generated.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Generation failed.";
       setGenerationJobs((current) =>
@@ -2972,6 +2989,15 @@ export default function Home() {
     }
   }
 
+  // Toggle an item as a direct FASHN reference, keeping at most the last two.
+  function toggleDirectRef(id: string) {
+    setDirectRefOverride((current) => {
+      const base = current.length ? current : resolveDirectRefIds(outfit, []);
+      if (base.includes(id)) return base.filter((x) => x !== id);
+      return [...base, id].slice(-2);
+    });
+  }
+
   function clearOutfitCategory(category: ClothingCategory) {
     setOutfit((current) => {
       if (!current[category]) return current;
@@ -3238,14 +3264,8 @@ export default function Home() {
                           {item ? "Selected" : "Open"}
                         </span>
                       </div>
-                      <span
-                        className={`mt-2 inline-block rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] ${
-                          isDirectTryOnCategory(category)
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {isDirectTryOnCategory(category) ? "Direct try-on capable" : "Style guidance"}
+                      <span className="mt-2 inline-block rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-800">
+                        Can be direct reference
                       </span>
                       {!userIsPaid && (
                         <p className="mt-2 text-xs font-bold text-zinc-500">
@@ -3301,6 +3321,98 @@ export default function Home() {
                     </article>
                   );
                 })}
+                {/* 6th card: Direct References — FASHN sends up to 2 images directly. */}
+                {(() => {
+                  const selectedOutfitItems = Object.values(outfit).filter(
+                    (i) => i && (i.imageUrl || i.name)
+                  );
+                  const directRefIds = resolveDirectRefIds(outfit, directRefOverride);
+                  return (
+                    <article className="rounded-2xl border-2 border-zinc-900 bg-white p-4 shadow-sm">
+                      <div className="flex items-center justify-between gap-3">
+                        <h2 className="text-lg font-black">Direct References</h2>
+                        <span className="rounded-full bg-zinc-900 px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-white">
+                          FASHN
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs font-semibold leading-5 text-zinc-500">
+                        FASHN uses up to 2 direct clothing images. Extra selected items are
+                        described in the prompt with your style notes.
+                      </p>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        {[0, 1].map((slot) => {
+                          const id = directRefIds[slot];
+                          const item = id
+                            ? selectedOutfitItems.find((i) => i.id === id)
+                            : undefined;
+                          return (
+                            <div key={slot} className="rounded-xl border border-zinc-200 bg-[#f7faf6] p-2">
+                              <p className="text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
+                                Direct Reference {slot + 1}
+                              </p>
+                              {item ? (
+                                <div className="mt-1 flex items-center gap-2">
+                                  <img src={item.imageUrl} alt={item.name} className="h-10 w-10 rounded object-cover" />
+                                  <p className="min-w-0 truncate text-xs font-black">{item.name}</p>
+                                </div>
+                              ) : (
+                                <p className="mt-1 text-xs font-bold text-zinc-400">Empty</p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {selectedOutfitItems.length ? (
+                        <div className="mt-3">
+                          <p className="text-[11px] font-black uppercase tracking-[0.14em] text-zinc-400">
+                            Choose up to 2 direct images
+                          </p>
+                          <div className="mt-1 space-y-1">
+                            {selectedOutfitItems.map((item) => {
+                              const isDirect = directRefIds.includes(item.id);
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => toggleDirectRef(item.id)}
+                                  className={`flex w-full items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-xs font-bold transition ${
+                                    isDirect
+                                      ? "border-emerald-600 bg-emerald-50"
+                                      : "border-zinc-200 bg-white hover:border-zinc-300"
+                                  }`}
+                                >
+                                  <span
+                                    className={`grid h-4 w-4 flex-none place-items-center rounded border text-[10px] ${
+                                      isDirect
+                                        ? "border-emerald-600 bg-emerald-600 text-white"
+                                        : "border-zinc-300 text-transparent"
+                                    }`}
+                                  >
+                                    ✓
+                                  </span>
+                                  <img src={item.imageUrl} alt={item.name} className="h-7 w-7 flex-none rounded object-cover" />
+                                  <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                                  <span className="flex-none text-[10px] font-black uppercase text-zinc-400">
+                                    {item.category}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {selectedOutfitItems.length > 2 && (
+                            <p className="mt-2 text-[11px] font-semibold text-amber-700">
+                              Extra selected items will be converted into prompt guidance.
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="mt-3 text-xs font-bold text-zinc-500">
+                          Select clothing in the cards above to choose direct references.
+                        </p>
+                      )}
+                    </article>
+                  );
+                })()}
               </div>
 
               <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
@@ -3538,114 +3650,6 @@ export default function Home() {
                 )}
               </div>
 
-              {/* Direct try-on inputs (the two images Kling actually applies) plus
-                  supporting items shown honestly as best-effort style guidance. */}
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                  Direct Try-On Inputs
-                </p>
-                <p className="mt-1 text-sm font-semibold leading-6 text-zinc-600">
-                  Kling virtual try-on uses two clothing images directly. Choose the two
-                  items you want the model to follow most closely.
-                </p>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {(
-                    [
-                      { slot: "Input 1 · Upper / Top", category: "Top" as ClothingCategory },
-                      { slot: "Input 2 · Lower / Bottom", category: "Bottom" as ClothingCategory },
-                    ]
-                  ).map(({ slot, category }) => {
-                    const item = outfit[category];
-                    return (
-                      <div key={category} className="rounded-2xl border border-zinc-200 bg-[#f7faf6] p-3">
-                        <p className="text-[11px] font-black uppercase tracking-[0.14em] text-emerald-800">
-                          {slot}
-                        </p>
-                        {item ? (
-                          <div className="mt-2 flex items-center gap-3">
-                            <img
-                              src={item.imageUrl}
-                              alt={item.name}
-                              className="h-14 w-14 rounded-lg object-cover"
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-black">{item.name}</p>
-                              <p className="text-xs font-bold text-zinc-500">{category}</p>
-                            </div>
-                          </div>
-                        ) : (
-                          <p className="mt-2 text-xs font-bold text-zinc-500">
-                            No {category.toLowerCase()} selected yet.
-                          </p>
-                        )}
-                        <div className="mt-3 flex gap-2">
-                          <button
-                            className="flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition hover:border-zinc-300 active:translate-y-px"
-                            onClick={() => setSelectedCategory(category)}
-                            type="button"
-                          >
-                            {item ? "Change" : "Select"}
-                          </button>
-                          {item && (
-                            <button
-                              className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition hover:border-zinc-300 active:translate-y-px"
-                              onClick={() => clearOutfitCategory(category)}
-                              type="button"
-                            >
-                              Clear
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {(outfit["Shoes"] || outfit["Layer"] || outfit["Accessories"]) && (
-                  <div className="mt-5">
-                    <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                      Supporting Style Items
-                    </p>
-                    <p className="mt-1 text-xs font-semibold leading-5 text-zinc-500">
-                      Shoes, layers, and accessories are included as style guidance for now.
-                      They are not guaranteed exact image transfers with the current try-on model.
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {(["Shoes", "Layer", "Accessories"] as ClothingCategory[]).map((category) => {
-                        const item = outfit[category];
-                        if (!item) return null;
-                        return (
-                          <div
-                            key={category}
-                            className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2"
-                          >
-                            <img src={item.imageUrl} alt={item.name} className="h-9 w-9 rounded object-cover" />
-                            <div className="min-w-0">
-                              <p className="max-w-[140px] truncate text-xs font-black">{item.name}</p>
-                              <p className="text-[10px] font-black uppercase tracking-[0.12em] text-amber-700">
-                                {category} · Best-effort
-                              </p>
-                            </div>
-                            <button
-                              aria-label={`Remove ${category}`}
-                              className="ml-1 rounded-lg px-1.5 text-sm font-black text-amber-700 transition hover:text-amber-900"
-                              onClick={() => clearOutfitCategory(category)}
-                              type="button"
-                            >
-                              ×
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <p className="mt-3 text-[11px] font-semibold text-zinc-500">
-                      Kling currently supports direct try-on for upper and lower garments.
-                      Shoes, layers, and accessories are included through style notes.
-                    </p>
-                  </div>
-                )}
-              </div>
-
               <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
                 <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
                   Style Notes
@@ -3672,8 +3676,8 @@ export default function Home() {
                   {isGenerating ? "Generating 2D preview..." : "Generate 2D outfit preview"}
                 </button>
                 <p className="mt-2 text-center text-xs font-bold text-zinc-500">
-                  Top + Bottom go to Kling virtual try-on directly; shoes, layers &
-                  accessories are added as best-effort style guidance.
+                  FASHN turns up to 2 selected images plus your style notes into an AI
+                  outfit preview; extra selected items become prompt guidance.
                 </p>
                 {generationMessage && (
                   <p className="mt-3 rounded-2xl bg-[#eef2ee] p-3 text-sm font-bold text-zinc-600">
