@@ -6,7 +6,7 @@ import {
   logFashnConfigPresence,
   pollFashnRun,
 } from "@/lib/fashn-client";
-import { prepareTryOnImage } from "@/lib/tryon-prep";
+import { prepareCompositeTryOnImage, prepareTryOnImage } from "@/lib/tryon-prep";
 import { isDurableStorageConfigured } from "@/lib/supabase-admin";
 
 export const runtime = "nodejs";
@@ -103,7 +103,7 @@ function buildCategorySupport(
 }
 
 function buildFashnPrompt(args: {
-  primary: { category: string; name: string };
+  primaryLine: string;
   supporting: { category: string; name: string }[];
   modelDetails: string;
   styleNotes: string;
@@ -114,7 +114,7 @@ function buildFashnPrompt(args: {
   const prompt = [
     "Create a realistic full-body fashion model image based on the selected outfit references (product-to-model).",
     "",
-    `Primary product image (the attached reference — reproduce it closely): ${args.primary.category} — ${args.primary.name}.`,
+    args.primaryLine,
     "",
     "Additional selected outfit items to include through prompt guidance:",
     supportingLines,
@@ -156,49 +156,72 @@ export async function POST(request: Request) {
       return jsonError("Select at least one clothing item for the AI outfit preview.");
     }
 
-    // FASHN product-to-model accepts ONE product image. The top-priority direct
-    // reference is that image; everything else (a 2nd reference + all supporting
-    // items) is described in the prompt.
+    // FASHN product-to-model accepts exactly ONE product_image (string) — its API
+    // has no multi-image field (verified live). To still use TWO selected garments
+    // (the FASHN website composites them), we build ONE labeled product board from
+    // the chosen refs and send that. A single ref is sent as-is. Anything beyond
+    // the board (a 3rd+ item) is described in the prompt.
     const requestedIds = (body.directRefIds || []).filter(Boolean);
     let directItems = requestedIds
       .map((id) => allItems.find((i) => i.id === id))
       .filter((i): i is ClothingItem => Boolean(i))
       .slice(0, 2);
     if (!directItems.length) directItems = autoPickDirect(outfit);
-    const primaryItem = directItems[0];
-    if (!primaryItem) {
-      return jsonError("Choose at least one clothing item as the direct reference.");
-    }
-    const describedItems = allItems.filter((i) => (i.id || "") !== (primaryItem.id || ""));
-
-    // Host the single primary reference (upscale to >=512 + Supabase signed URL).
-    const owner = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    let productImage = "";
-    if (primaryItem.imageUrl && !primaryItem.imageUrl.startsWith("blob:")) {
-      try {
-        const prepared = await prepareTryOnImage(
-          primaryItem.imageUrl,
-          describe(primaryItem).category.toLowerCase(),
-          owner
-        );
-        productImage = prepared.url;
-      } catch (prepError) {
-        const msg = prepError instanceof Error ? prepError.message : String(prepError);
-        if (process.env.NODE_ENV !== "production") {
-          console.log("[fashn] primary ref hosting failed", { message: msg });
-        }
-        return jsonError(
-          `Could not host the primary reference image (${msg}). Re-upload it — FASHN needs a Supabase-hosted URL, not a blob: or localhost URL.`
-        );
-      }
-    }
-    if (!productImage) {
+    const imageItems = directItems
+      .filter((i) => i.imageUrl && !i.imageUrl.startsWith("blob:"))
+      .slice(0, 2);
+    if (!imageItems.length) {
       return jsonError(
-        "Could not host the primary reference image — the selected item has no usable image. Re-upload it before generating."
+        "Choose at least one clothing item with a usable image as a direct reference. Re-upload it if needed — FASHN needs a hosted image, not a blob: URL."
       );
     }
+    const imageIds = new Set(imageItems.map((i) => i.id || ""));
+    const describedItems = allItems.filter((i) => !imageIds.has(i.id || ""));
+    const composited = imageItems.length >= 2;
 
-    const primaryDesc = describe(primaryItem);
+    // Host the product image: a labeled board (2 refs) or a single upscaled ref.
+    const owner = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    let productImage = "";
+    try {
+      if (composited) {
+        const board = await prepareCompositeTryOnImage(
+          imageItems.map((i) => {
+            const d = describe(i);
+            return { imageUrl: i.imageUrl as string, label: `${d.category}: ${d.name}` };
+          }),
+          owner
+        );
+        productImage = board.url;
+      } else {
+        const single = await prepareTryOnImage(
+          imageItems[0].imageUrl as string,
+          describe(imageItems[0]).category.toLowerCase(),
+          owner
+        );
+        productImage = single.url;
+      }
+    } catch (prepError) {
+      const msg = prepError instanceof Error ? prepError.message : String(prepError);
+      if (process.env.NODE_ENV !== "production") {
+        console.log("[fashn] reference hosting failed", { message: msg, composited });
+      }
+      return jsonError(
+        `Could not host the reference image${composited ? "s" : ""} (${msg}). Re-upload — FASHN needs a Supabase-hosted URL, not a blob: or localhost URL.`
+      );
+    }
+    if (!productImage) {
+      return jsonError("Could not host the reference image. Re-upload it before generating.");
+    }
+
+    const imageDescs = imageItems.map((i) => {
+      const d = describe(i);
+      return { category: d.category, name: d.name };
+    });
+    const primaryLine = composited
+      ? `Primary product image: ONE labeled board showing ${imageDescs.length} garments — ${imageDescs
+          .map((d) => `${d.category} (${d.name})`)
+          .join(" and ")}. Dress the model in ALL of them together; reproduce each garment faithfully and do NOT render the board/sheet itself.`
+      : `Primary product image (the attached reference — reproduce it closely): ${imageDescs[0].category} — ${imageDescs[0].name}.`;
     const supportingDesc = describedItems.map((i) => {
       const d = describe(i);
       return { category: d.category, name: d.name };
@@ -206,7 +229,7 @@ export async function POST(request: Request) {
     const modelDetails = modelDetailsText(body.bodyProfile);
     const styleNotes = (body.styleNotes || body.bodyProfile?.clothingNotes || "").trim();
     const prompt = buildFashnPrompt({
-      primary: { category: primaryDesc.category, name: primaryDesc.name },
+      primaryLine,
       supporting: supportingDesc,
       modelDetails,
       styleNotes,
@@ -216,7 +239,8 @@ export async function POST(request: Request) {
       console.log("[fashn] 2D generate plan", {
         provider: "fashn",
         model: process.env.FASHN_MODEL_NAME?.trim() || "product-to-model",
-        primaryCategory: primaryDesc.category,
+        imageCategories: imageDescs.map((d) => d.category),
+        composited,
         productImageHosted: Boolean(productImage),
         supportingCount: supportingDesc.length,
         supportingCategories: supportingDesc.map((d) => d.category),
@@ -229,6 +253,7 @@ export async function POST(request: Request) {
     const { url } = await pollFashnRun(runId);
     if (process.env.NODE_ENV !== "production") console.log("[fashn] run complete", { runId, hasUrl: Boolean(url) });
 
+    const directLabel = imageDescs.map((d) => d.category).join(" + ");
     const note = supportingDesc.length
       ? ` ${[...new Set(supportingDesc.map((d) => d.category))].join(", ")} added as prompt guidance.`
       : "";
@@ -239,16 +264,19 @@ export async function POST(request: Request) {
       provider: "fashn",
       taskId: runId,
       prompt,
-      message: `Generated an AI outfit preview (${primaryDesc.category}).${note}`,
+      message: `Generated an AI outfit preview (${directLabel}${composited ? ", combined into one product board" : ""}).${note}`,
       meta: {
         provider: "fashn",
         endpoint: "product-to-model",
+        productImage: composited
+          ? `composite board of ${imageDescs.length} garments (FASHN takes one product_image)`
+          : "single garment image",
         mode: "default (model does not expose a mode knob)",
         resolution: "default",
         costTier: "product-to-model default",
-        directReferences: [{ category: primaryDesc.category, name: primaryDesc.name }],
+        directReferences: imageDescs,
         supportingItems: supportingDesc,
-        categorySupport: buildCategorySupport(outfit, new Set([primaryItem.id || ""])),
+        categorySupport: buildCategorySupport(outfit, imageIds),
         finalPrompt: prompt,
         userStyleNotes: styleNotes,
         modelDetails,

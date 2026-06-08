@@ -2376,14 +2376,15 @@ export default function Home() {
       const derivedSkinTone =
         modelPreferences.skinTone.trim() || skinToneByEthnicity[profile.ethnicity];
       const directRefIds = resolveDirectRefIds(outfit, directRefOverride);
-      const primaryRefId = directRefIds[0];
+      const directRefSet = new Set(directRefIds);
       // Keep the POST body small + avoid "could not host" from huge bodies: only
-      // the primary direct reference carries its image (FASHN uses 1 image); other
-      // items are sent as name/category and described in the prompt.
+      // the (up to 2) direct references carry their image — the server composites
+      // two into one product board for FASHN. All other items are sent as
+      // name/category and described in the prompt.
       const slimOutfit = Object.fromEntries(
         Object.entries(outfit).map(([category, item]) => [
           category,
-          item.id === primaryRefId ? item : { ...item, imageUrl: undefined },
+          directRefSet.has(item.id) ? item : { ...item, imageUrl: undefined },
         ])
       );
 
@@ -3331,7 +3332,8 @@ export default function Home() {
                     </article>
                   );
                 })}
-                {/* 6th card: Direct References — FASHN sends up to 2 images directly. */}
+                {/* 6th card: Direct References — up to 2 garments, composited into one
+                    labeled product board (FASHN's product-to-model takes one image). */}
                 {(() => {
                   const selectedOutfitItems = Object.values(outfit).filter(
                     (i) => i && (i.imageUrl || i.name)
@@ -3346,9 +3348,9 @@ export default function Home() {
                         </span>
                       </div>
                       <p className="mt-2 text-xs font-semibold leading-5 text-zinc-500">
-                        FASHN uses 1 direct clothing image (your first reference). Other
-                        selected items — including a 2nd reference — are described in the
-                        prompt with your style notes.
+                        FASHN takes one product image, so your 2 direct references are
+                        combined into a single labeled product board. Any other selected
+                        items are described in the prompt with your style notes.
                       </p>
                       <div className="mt-3 grid grid-cols-2 gap-2">
                         {[0, 1].map((slot) => {

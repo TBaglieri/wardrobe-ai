@@ -10,6 +10,7 @@
  */
 import sharp from "sharp";
 import { getImageBuffer } from "@/lib/tripo-client";
+import { createCompositeReferenceImage, normalizeImageToPng } from "@/lib/tripo-composite";
 import {
   getSupabaseAdmin,
   isDurableStorageConfigured,
@@ -103,4 +104,50 @@ export async function prepareTryOnImage(
     wasUpscaled,
     bytes: buffer.length,
   };
+}
+
+/**
+ * FASHN product-to-model accepts exactly ONE `product_image` (string URL) — its
+ * API has no multi-image field (verified: product_image must be a string;
+ * product_images/garment_images are rejected). To still honor TWO selected
+ * garments (the website composites them), this builds ONE labeled product board
+ * from the refs and hosts it as the single product_image. The prompt then tells
+ * the model the board contains multiple garments to wear together.
+ */
+export async function prepareCompositeTryOnImage(
+  refs: { imageUrl: string; label: string }[],
+  ownerSegment: string
+): Promise<{ url: string; storagePath: string; count: number }> {
+  if (!isDurableStorageConfigured()) {
+    throw new Error(
+      "Virtual try-on needs hosted image URLs. Configure Supabase Storage (SUPABASE_SERVICE_ROLE_KEY) so uploaded images can be hosted."
+    );
+  }
+  const inputs: { label: string; buffer: Buffer }[] = [];
+  for (const ref of refs) {
+    if (!ref.imageUrl || ref.imageUrl.startsWith("blob:")) continue;
+    const raw = await getImageBuffer(ref.imageUrl, ref.label);
+    inputs.push({ label: ref.label, buffer: await normalizeImageToPng(raw) });
+  }
+  if (!inputs.length) {
+    throw new Error("No usable images to build the product board (re-upload the references).");
+  }
+
+  const composite = await createCompositeReferenceImage(inputs); // labeled PNG board, short side >=512
+  const admin = getSupabaseAdmin();
+  if (!admin) throw new Error("Storage client unavailable for virtual try-on.");
+  const storagePath = `tryon-inputs/${safePathSegment(ownerSegment, "guest")}/${Date.now()}-board.png`;
+  const { error: uploadError } = await admin.storage
+    .from(SUPABASE_3D_BUCKET)
+    .upload(storagePath, composite, { contentType: "image/png", upsert: true });
+  if (uploadError) {
+    throw new Error(`Could not host the product board: ${uploadError.message}`);
+  }
+  const { data, error: signError } = await admin.storage
+    .from(SUPABASE_3D_BUCKET)
+    .createSignedUrl(storagePath, SIGNED_TTL);
+  if (signError || !data?.signedUrl) {
+    throw new Error("Could not create a hosted URL for the product board.");
+  }
+  return { url: data.signedUrl, storagePath, count: inputs.length };
 }
