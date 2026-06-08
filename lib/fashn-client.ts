@@ -67,23 +67,19 @@ async function fashnFetch(path: string, init: RequestInit): Promise<Record<strin
 
 export type FashnRunInput = {
   prompt: string;
-  productImages: string[]; // up to 2 direct reference image URLs
-  mode?: string; // cheap testing default = "performance" (fast)
+  productImage: string; // FASHN product-to-model accepts ONE product image
 };
 
 /** Create a FASHN product-to-model run and return its id. */
 export async function createFashnRun(input: FashnRunInput): Promise<string> {
   const modelName = process.env.FASHN_MODEL_NAME?.trim() || "product-to-model";
+  // product-to-model REJECTS extra inputs — it returned: "mode" / "num_samples"
+  // / "product_image_2" not allowed. Send only the accepted fields. This model
+  // does not expose fast/1K cost knobs, so cost is its default tier.
   const inputs: Record<string, unknown> = {
     prompt: input.prompt,
-    // Cheap testing knobs (fast + 1K). Field names per FASHN docs; safe extras.
-    mode: input.mode || "performance",
-    output_format: "png",
-    num_samples: 1,
+    product_image: input.productImage,
   };
-  if (input.productImages[0]) inputs.product_image = input.productImages[0];
-  if (input.productImages[1]) inputs.product_image_2 = input.productImages[1];
-
   const body = await fashnFetch("/run", {
     method: "POST",
     body: JSON.stringify({ model_name: modelName, inputs }),

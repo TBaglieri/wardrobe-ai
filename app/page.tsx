@@ -2375,6 +2375,17 @@ export default function Home() {
       const identitySummary = buildModelIdentitySummary(profile, modelPreferences);
       const derivedSkinTone =
         modelPreferences.skinTone.trim() || skinToneByEthnicity[profile.ethnicity];
+      const directRefIds = resolveDirectRefIds(outfit, directRefOverride);
+      const primaryRefId = directRefIds[0];
+      // Keep the POST body small + avoid "could not host" from huge bodies: only
+      // the primary direct reference carries its image (FASHN uses 1 image); other
+      // items are sent as name/category and described in the prompt.
+      const slimOutfit = Object.fromEntries(
+        Object.entries(outfit).map(([category, item]) => [
+          category,
+          item.id === primaryRefId ? item : { ...item, imageUrl: undefined },
+        ])
+      );
 
       if (process.env.NODE_ENV !== "production") {
         console.log("[wardrobe] 2D generate →", {
@@ -2399,9 +2410,8 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          outfit,
-          // Up to 2 user-chosen direct FASHN references; the rest become prompt guidance.
-          directRefIds: resolveDirectRefIds(outfit, directRefOverride),
+          outfit: slimOutfit,
+          directRefIds,
           styleNotes: clothingNotes,
           bodyProfile: {
             age: modelPreferences.age,
@@ -3336,8 +3346,9 @@ export default function Home() {
                         </span>
                       </div>
                       <p className="mt-2 text-xs font-semibold leading-5 text-zinc-500">
-                        FASHN uses up to 2 direct clothing images. Extra selected items are
-                        described in the prompt with your style notes.
+                        FASHN uses 1 direct clothing image (your first reference). Other
+                        selected items — including a 2nd reference — are described in the
+                        prompt with your style notes.
                       </p>
                       <div className="mt-3 grid grid-cols-2 gap-2">
                         {[0, 1].map((slot) => {

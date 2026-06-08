@@ -4,12 +4,14 @@ Build an AI wardrobe: upload clothing, generate a **2D AI Outfit Preview** with
 **FASHN** (Product-to-Model), turn a chosen look into a **3D model** with Tripo,
 and manage a virtual closet. Built with Next.js (App Router) + Supabase + FASHN + Tripo.
 
-> **2D = FASHN Product-to-Model** (fast/1K for cheap testing). The closet holds all
-> five categories, but FASHN takes **up to 2 direct image references** (auto-picked,
-> user-overridable); extra selected items + your style notes are written into one
-> structured prompt. Inputs are upscaled (short side ≥512) and hosted in Supabase —
-> see `.env.example` (`FASHN_API_KEY`). **3D = Tripo image-to-3D.** (PiAPI Kling
-> remains only as an experimental fallback at `/api/try-on`.)
+> **2D = FASHN Product-to-Model.** The closet holds all five categories, but FASHN's
+> product-to-model takes **one direct product image** + a prompt (it rejects extra
+> images/`mode`). The primary selected item (auto-picked, overridable in the Direct
+> References card) is that image; a 2nd reference + all extra items + your style notes
+> + model details are written into one structured prompt. The chosen image is upscaled
+> (short side ≥512) and hosted in Supabase (private `wardrobe-3d-models` bucket,
+> `tryon-inputs/` prefix) so FASHN gets a real URL — see `.env.example` (`FASHN_API_KEY`).
+> **3D = Tripo image-to-3D.** (PiAPI Kling remains an experimental fallback at `/api/try-on`.)
 
 ---
 
