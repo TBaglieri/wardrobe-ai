@@ -40,6 +40,23 @@ function keyKind(k: string | undefined): string {
   }
 }
 
+/** Classify the BROWSER (publishable/anon) key — only publishable/anon are safe in the browser. */
+function classifyBrowserKey(k: string | undefined): { type: string; safe: boolean } {
+  if (!k) return { type: "missing", safe: false };
+  if (k.startsWith("sb_publishable_")) return { type: "publishable", safe: true };
+  if (k.startsWith("sb_secret_")) return { type: "secret (server-only) — WRONG in browser", safe: false };
+  const part = k.split(".")[1];
+  if (!part) return { type: "unrecognized", safe: false };
+  try {
+    const role = String((JSON.parse(Buffer.from(part, "base64").toString("utf8")) as { role?: string }).role || "");
+    if (role === "anon") return { type: "anon JWT", safe: true };
+    if (role === "service_role") return { type: "service_role JWT (server-only) — WRONG in browser", safe: false };
+    return { type: `JWT role=${role || "?"}`, safe: false };
+  } catch {
+    return { type: "unrecognized", safe: false };
+  }
+}
+
 function supabaseHost(): string {
   try {
     return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || "").host || "?";
@@ -69,6 +86,22 @@ export async function GET(request: Request) {
     supabaseUrlHasWhitespace: rawUrl !== (process.env.NEXT_PUBLIC_SUPABASE_URL || ""),
     serviceKeyPresent: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
     serviceKeyKind: keyKind(process.env.SUPABASE_SERVICE_ROLE_KEY),
+    // The browser/auth client must use the PUBLISHABLE/ANON key — a secret or
+    // service_role key here triggers "Forbidden use of secret API key in browser".
+    browserKey: (() => {
+      const fromPublishable = Boolean(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+      const k = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+      const c = classifyBrowserKey(k);
+      return {
+        fromVar: fromPublishable
+          ? "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+          : process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+            ? "NEXT_PUBLIC_SUPABASE_ANON_KEY"
+            : "(none set)",
+        type: c.type,
+        safeForBrowser: c.safe,
+      };
+    })(),
     preferredBucket: SUPABASE_TRYON_BUCKET,
     fallbackBucket: SUPABASE_3D_BUCKET,
     durableStorageConfigured: isDurableStorageConfigured(),
