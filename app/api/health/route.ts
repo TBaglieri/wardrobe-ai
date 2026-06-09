@@ -99,6 +99,7 @@ export async function GET(request: Request) {
       const fromPublishable = Boolean(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
       const k = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
       const c = classifyBrowserKey(k);
+      const sk = sanitizeKey(k);
       return {
         fromVar: fromPublishable
           ? "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
@@ -107,6 +108,11 @@ export async function GET(request: Request) {
             : "(none set)",
         type: c.type,
         safeForBrowser: c.safe,
+        // Non-sensitive shape hints (the browser key is a PUBLIC value). These help
+        // identify a wrong/truncated paste without revealing a usable credential.
+        length: sk.length,
+        prefix: sk.slice(0, 6),
+        dotSegments: sk ? sk.split(".").length : 0,
       };
     })(),
     preferredBucket: SUPABASE_TRYON_BUCKET,
