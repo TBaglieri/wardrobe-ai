@@ -3134,44 +3134,69 @@ export default function Home() {
     title?: string;
     description?: string;
   }) {
-    const shareId =
-      input.id ||
-      (typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `share-${Date.now()}`);
+    const kindLabel = input.kind === "3d" ? "3D model" : "2D preview";
 
-    // The link itself carries the preview data so the server can render unique
-    // Open Graph metadata and crawlers (iMessage/Discord/WhatsApp/…) get a rich
-    // preview without any database. Only public http(s) URLs survive encoding.
-    const shareUrl = `${window.location.origin}${buildSharePath({
-      id: shareId,
-      kind: input.kind,
-      imageUrl: input.imageUrl,
-      modelUrl: input.modelUrl,
-      title: input.title,
-      description: input.description,
-    })}`;
-
-    // Best-effort local cache so the creator's own browser can still preview
-    // assets that aren't publicly hostable (e.g. base64 renders). Never fatal.
+    // Create a server-side share RECORD and share the CLEAN link `/share/<id>`.
+    // The raw asset URLs (incl. signed URLs) live only in the record, never in
+    // the link/message. Fall back to a self-contained encoded link only if the
+    // record can't be created (e.g. storage not configured).
+    let shareUrl = "";
     try {
-      window.localStorage.setItem(
-        `wardrobe-ai-share-${shareId}`,
-        JSON.stringify({
-          assetUrl: input.modelUrl || input.imageUrl || "",
-          createdAt: new Date().toISOString(),
+      const res = await fetch("/api/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           kind: input.kind,
-        })
-      );
-    } catch (error) {
-      console.error("[wardrobe] failed to cache share preview", error);
+          imageUrl: input.imageUrl,
+          modelUrl: input.modelUrl,
+          title: input.title,
+          description: input.description,
+        }),
+      });
+      const data = (await res.json()) as { success?: boolean; path?: string };
+      if (res.ok && data.success && data.path) {
+        shareUrl = `${window.location.origin}${data.path}`;
+      }
+    } catch {
+      /* fall back below */
+    }
+    if (!shareUrl) {
+      const fallbackId =
+        input.id ||
+        (typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `share-${Date.now()}`);
+      shareUrl = `${window.location.origin}${buildSharePath({
+        id: fallbackId,
+        kind: input.kind,
+        imageUrl: input.imageUrl,
+        modelUrl: input.modelUrl,
+        title: input.title,
+        description: input.description,
+      })}`;
     }
 
-    // Centered toast (works on both 2D and 3D Studio) — never a side-panel message.
+    // Prefer the native share sheet (mobile/iMessage); otherwise copy the clean
+    // link. Centered toast either way — never a side-panel message.
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: input.title || "Wardrobe AI",
+          text: input.description || "A shared Wardrobe AI look.",
+          url: shareUrl,
+        });
+        showToast(`${kindLabel} shared`, { type: "success" });
+        return;
+      } catch (error) {
+        // User dismissed the share sheet — not an error, and don't double-toast.
+        if (error instanceof Error && error.name === "AbortError") return;
+      }
+    }
+
     try {
       await navigator.clipboard.writeText(shareUrl);
-      showToast("Preview link copied", {
-        subtext: "Share it with a friend to show your AI outfit.",
+      showToast(`${kindLabel} link copied`, {
+        subtext: "Paste it anywhere to show your Wardrobe AI look.",
         type: "success",
       });
     } catch {

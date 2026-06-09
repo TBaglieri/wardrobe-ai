@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import {
-  buildSharePath,
   getSiteUrl,
   parseShareData,
   resolveOgImageUrl,
 } from "@/lib/share-link";
+import { readShareRecord } from "@/lib/share-store";
 
 import { SharePreviewClient } from "./SharePreviewClient";
 
@@ -24,10 +24,12 @@ export async function generateMetadata({
   searchParams,
 }: SharePageProps): Promise<Metadata> {
   const { id } = await params;
-  const data = parseShareData(id, await searchParams);
+  // Prefer the server-side record (clean link). Fall back to the encoded query
+  // string for older self-contained links.
+  const data = (await readShareRecord(id)) || parseShareData(id, await searchParams);
   const baseUrl = getSiteUrl();
   const ogImage = resolveOgImageUrl(data, baseUrl);
-  const canonical = `${baseUrl}${buildSharePath(data)}`;
+  const canonical = `${baseUrl}/share/${encodeURIComponent(id)}`;
 
   return {
     metadataBase: new URL(baseUrl),
@@ -62,7 +64,7 @@ export default async function SharePreviewPage({
   searchParams,
 }: SharePageProps) {
   const { id } = await params;
-  const data = parseShareData(id, await searchParams);
+  const data = (await readShareRecord(id)) || parseShareData(id, await searchParams);
   const kindLabel = data.kind === "3d" ? "3D model" : "2D preview";
 
   return (
