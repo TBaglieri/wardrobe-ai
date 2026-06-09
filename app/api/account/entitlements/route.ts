@@ -15,9 +15,15 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: Request) {
   const email = new URL(request.url).searchParams.get("email") || "";
+  const raw = process.env.DEV_FORCE_PREMIUM_EMAILS?.trim() || "";
+  const entryCount = raw ? raw.split(/[,\s]+/).filter(Boolean).length : 0;
   const premium = isForcedPremiumEmail(email);
   return NextResponse.json({
     premium,
     source: premium ? "dev_force_premium_emails" : "none",
+    // Diagnostics (no secrets — the emails themselves are never returned):
+    allowlistConfigured: Boolean(raw), // is DEV_FORCE_PREMIUM_EMAILS set on THIS deployment?
+    allowlistEntryCount: entryCount, // how many emails it contains
+    emailProvided: Boolean(email.trim()),
   });
 }
