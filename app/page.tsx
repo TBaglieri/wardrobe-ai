@@ -1422,6 +1422,32 @@ export default function Home() {
   useEffect(() => {
     if (readDevProOverride()) setIsPremium(true);
   }, []);
+  // Server-side dev backdoor: emails in DEV_FORCE_PREMIUM_EMAILS are granted Pro
+  // (even in production), checked via /api/account/entitlements so the allowlist
+  // never ships to the browser. The ref lets the profile load below avoid
+  // downgrading a force-granted account.
+  const forcedPremiumRef = useRef(false);
+  useEffect(() => {
+    const email = authUser?.email;
+    if (!email) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`/api/account/entitlements?email=${encodeURIComponent(email)}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as { premium?: boolean };
+        if (active && data?.premium) {
+          forcedPremiumRef.current = true;
+          setIsPremium(true);
+        }
+      } catch {
+        /* ignore — entitlement check is best-effort */
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [authUser?.email]);
   const [threeDJobs, setThreeDJobs] = useState<ThreeDJob[]>([]);
   const [selected3DJobId, setSelected3DJobId] = useState("");
   // Default open so the identity fields (skin tone, hair color/style, build, age)
@@ -2014,7 +2040,7 @@ export default function Home() {
         height: row.height || current.height,
         weight: row.weight || current.weight,
       }));
-      setIsPremium(Boolean(row.is_premium));
+      setIsPremium(Boolean(row.is_premium) || forcedPremiumRef.current);
     }
 
     loadSupabaseProfile();
