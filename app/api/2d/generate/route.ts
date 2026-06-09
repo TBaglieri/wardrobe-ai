@@ -122,8 +122,9 @@ function buildFashnPrompt(args: {
     `Model details: ${args.modelDetails}.`,
     `User style notes: ${args.styleNotes || "none"}.`,
     "",
-    "Generation rules: preserve the attached product image closely; include the additional items as much as possible; create a coherent complete outfit; full body visible head to toe; realistic product-to-model fashion photography; natural pose unless the notes request one; clean professional background or the requested scene.",
-    "Avoid: cropped feet, distorted hands, ignored selected items, wrong colors, unrealistic anatomy, or random outfit substitutions.",
+    "Pose (REQUIRED): the model faces the camera directly — full frontal view, head and torso squared to the camera, eyes looking toward the camera. The entire FRONT of the outfit must be visible, head to toe, standing upright and centered. This overrides any pose implied by the style notes.",
+    "Generation rules: preserve the attached product image closely; include the additional items as much as possible; create a coherent complete outfit; full body visible head to toe; realistic front-facing product-to-model fashion photography; clean professional background or the requested scene.",
+    "Avoid: back view, rear view, facing away from camera, turned around, over-the-shoulder or looking-back poses, side/profile-only views, cropped feet or head, distorted hands, ignored selected items, wrong colors, unrealistic anatomy, or random outfit substitutions.",
   ].join("\n");
   return prompt.length > PROMPT_MAX ? `${prompt.slice(0, PROMPT_MAX - 1)}…` : prompt;
 }
