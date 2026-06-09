@@ -23,7 +23,13 @@ export const dynamic = "force-dynamic";
  *   GET /api/health         -> config + bucket list (no writes)
  *   GET /api/health?test=1  -> also does a real test upload + signed URL + cleanup
  */
-function keyKind(k: string | undefined): string {
+/** Trim whitespace + strip accidental surrounding quotes before classifying. */
+function sanitizeKey(k: string | undefined): string {
+  return (k || "").trim().replace(/^['"]|['"]$/g, "");
+}
+
+function keyKind(raw: string | undefined): string {
+  const k = sanitizeKey(raw);
   if (!k) return "missing";
   if (k.startsWith("sb_secret_")) return "sb_secret (new service key) ✓";
   if (k.startsWith("sb_publishable_")) return "sb_publishable — WRONG: this is the PUBLIC key ✗";
@@ -41,7 +47,8 @@ function keyKind(k: string | undefined): string {
 }
 
 /** Classify the BROWSER (publishable/anon) key — only publishable/anon are safe in the browser. */
-function classifyBrowserKey(k: string | undefined): { type: string; safe: boolean } {
+function classifyBrowserKey(raw: string | undefined): { type: string; safe: boolean } {
+  const k = sanitizeKey(raw);
   if (!k) return { type: "missing", safe: false };
   if (k.startsWith("sb_publishable_")) return { type: "publishable", safe: true };
   if (k.startsWith("sb_secret_")) return { type: "secret (server-only) — WRONG in browser", safe: false };
