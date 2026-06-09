@@ -69,20 +69,35 @@ export async function createTripo3DTask(
   const file = await uploadImageBufferToTripo(apiKey, buffer, "source-2d-look", "image/png");
 
   // 2. Create the image_to_model task — the uploaded 2D image is the sole input.
+  // Quality knobs trade reconstruction TIME (+ Tripo credits) for a better model.
+  // 3D is async (start + poll), so slower Tripo runs never hit the serverless cap.
   const modelVersion = process.env.TRIPO_MODEL_VERSION?.trim();
+  // "detailed" = higher-resolution textures (default here, since 3D isn't time-
+  // critical). Set TRIPO_TEXTURE_QUALITY=standard to go back to the faster path.
+  const textureQuality = process.env.TRIPO_TEXTURE_QUALITY?.trim() || "detailed";
+  const useQuad = process.env.TRIPO_QUAD === "1"; // quad topology (cleaner mesh, slower)
+  const faceLimitRaw = process.env.TRIPO_FACE_LIMIT?.trim();
+  const faceLimit = faceLimitRaw && /^\d+$/.test(faceLimitRaw) ? Number(faceLimitRaw) : undefined;
+
   const payload: Record<string, unknown> = {
     type: "image_to_model",
     file: { type: file.type, file_token: file.file_token },
     texture: true,
     pbr: true,
+    texture_quality: textureQuality,
     auto_size: true,
     orientation: "align_image",
   };
   if (modelVersion) payload.model_version = modelVersion;
+  if (useQuad) payload.quad = true;
+  if (faceLimit) payload.face_limit = faceLimit;
 
   logTripoDebug("3D task create", {
     taskType: "image_to_model",
     modelVersion: modelVersion || "(provider default)",
+    textureQuality,
+    quad: useQuad,
+    faceLimit: faceLimit ?? "(provider default)",
     sourceImageKind: sourceImageUrl.startsWith("data:") ? "data-url" : "http-url",
     fileType: file.type,
   });
