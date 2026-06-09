@@ -6,6 +6,8 @@ import {
   Bot,
   Box,
   Download,
+  Eye,
+  EyeOff,
   LogIn,
   LogOut,
   Share2,
@@ -23,6 +25,14 @@ import {
   startCheckoutPlaceholder,
   writeDevProOverride,
 } from "@/lib/billing";
+import {
+  getWelcomeName,
+  isGuestUser,
+  isRegisteredUser,
+  markWelcomeOfferSeen,
+  shouldShowFirstTimePremiumWelcome,
+  welcomeGreeting,
+} from "@/lib/account";
 import type { User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
@@ -626,6 +636,7 @@ function ProfileModal({
   profile,
   setProfile,
   onClose,
+  initialMode,
 }: {
   authUser: User | null;
   onEmailAuth: (mode: "signin" | "register", email: string, password: string) => Promise<string>;
@@ -636,11 +647,14 @@ function ProfileModal({
   profile: Profile;
   setProfile: (profile: Profile) => void;
   onClose: () => void;
+  initialMode?: "signin" | "register";
 }) {
-  const [authMode, setAuthMode] = useState<"signin" | "register">("signin");
+  const [authMode, setAuthMode] = useState<"signin" | "register">(initialMode ?? "signin");
   const [authMessage, setAuthMessage] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isAuthWorking, setIsAuthWorking] = useState(false);
   const showProfileFields = Boolean(authUser || authMode === "register");
 
@@ -742,25 +756,47 @@ function ProfileModal({
           {!authUser && (
             <label>
               <span className="text-sm font-black text-zinc-700">Password</span>
-              <input
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className="mt-2 w-full rounded-md border border-zinc-200 bg-white px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                placeholder="8+ characters"
-                type="password"
-              />
+              <div className="relative mt-2">
+                <input
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="w-full rounded-md border border-zinc-200 bg-white px-3 py-3 pr-11 text-sm font-bold outline-none focus:border-zinc-950"
+                  placeholder="8+ characters"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={authMode === "register" ? "new-password" : "current-password"}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((value) => !value)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-0 grid w-11 place-items-center text-zinc-400 transition hover:text-zinc-700"
+                >
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </div>
             </label>
           )}
           {!authUser && authMode === "register" && (
             <label>
               <span className="text-sm font-black text-zinc-700">Confirm password</span>
-              <input
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                className="mt-2 w-full rounded-md border border-zinc-200 bg-white px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                placeholder="Confirm password"
-                type="password"
-              />
+              <div className="relative mt-2">
+                <input
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  className="w-full rounded-md border border-zinc-200 bg-white px-3 py-3 pr-11 text-sm font-bold outline-none focus:border-zinc-950"
+                  placeholder="Confirm password"
+                  type={showConfirmPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((value) => !value)}
+                  aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-0 grid w-11 place-items-center text-zinc-400 transition hover:text-zinc-700"
+                >
+                  {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </div>
             </label>
           )}
           {showProfileFields && (
@@ -861,7 +897,7 @@ function ProfileModal({
 
         {!authUser && (
           <p className="mt-3 text-center text-xs font-bold text-zinc-500">
-            Guest mode has limited storage and resets temporary closet items.
+            Guest sessions are temporary. Create an account to save outfits and generate 3D models.
           </p>
         )}
 
@@ -1378,6 +1414,12 @@ function InteractiveMannequin({
 export default function Home() {
   const [activePage, setActivePage] = useState<AppPage>("studio2d");
   const [authUser, setAuthUser] = useState<User | null>(null);
+  // Welcome message + guest 3D gate modals.
+  const [showWelcomeOffer, setShowWelcomeOffer] = useState(false);
+  const [showGuest3DGate, setShowGuest3DGate] = useState(false);
+  // Which tab the profile/auth modal opens on (gate buttons pick register vs sign in).
+  const [authInitialMode, setAuthInitialMode] = useState<"signin" | "register">("signin");
+  const welcomeShownRef = useRef(false);
   const [activeClosetPageFilter, setActiveClosetPageFilter] =
     useState<ClosetPageFilter>("All");
   const [profile, setProfile] = useState<Profile>(defaultProfile);
@@ -1448,6 +1490,26 @@ export default function Home() {
       active = false;
     };
   }, [authUser?.email]);
+  // Friendly welcome for registered users on login/return. The FIRST time per
+  // account shows the stronger premium-upsell modal (once); afterwards a small
+  // toast. Resets for guests so a later login greets again.
+  useEffect(() => {
+    if (!isRegisteredUser(authUser)) {
+      welcomeShownRef.current = false;
+      return;
+    }
+    if (welcomeShownRef.current) return;
+    welcomeShownRef.current = true;
+    if (shouldShowFirstTimePremiumWelcome(authUser)) {
+      setShowWelcomeOffer(true);
+      return;
+    }
+    const name = getWelcomeName(profile.name, authUser);
+    showToast(`${welcomeGreeting(name)}${name ? ". Ready to create a new outfit?" : "."}`, {
+      subtext: isPremium ? undefined : "Premium unlocks more generations and 3D tools.",
+      type: "success",
+    });
+  }, [authUser, profile.name, isPremium, showToast]);
   const [threeDJobs, setThreeDJobs] = useState<ThreeDJob[]>([]);
   const [selected3DJobId, setSelected3DJobId] = useState("");
   // Default open so the identity fields (skin tone, hair color/style, build, age)
@@ -1474,6 +1536,11 @@ export default function Home() {
     subscriptionActive: isPremium,
   };
   const userIsPaid = isPaidUser(planUser);
+  // Guest vs registered: guests browse + preview but cannot permanently save or
+  // generate 3D. Registered = a real Supabase auth user.
+  const isRegistered = isRegisteredUser(authUser);
+  const isGuest = !isRegistered;
+  const welcomeName = getWelcomeName(profile.name, authUser);
   const visibleClosetItems = expireFreeTemporaryClosetItems(planUser, closetItems).filter(
     (item) => userIsPaid || isTemporaryClosetItemVisible(item)
   );
@@ -1670,6 +1737,11 @@ export default function Home() {
         setProfile((current) => ({
           ...current,
           email: data.user.email || current.email,
+          name:
+            current.name ||
+            (data.user.user_metadata?.name as string) ||
+            (data.user.user_metadata?.full_name as string) ||
+            "",
         }));
         setShowProfile(false);
       }
@@ -1681,6 +1753,11 @@ export default function Home() {
         setProfile((current) => ({
           ...current,
           email: session.user.email || current.email,
+          name:
+            current.name ||
+            (session.user.user_metadata?.name as string) ||
+            (session.user.user_metadata?.full_name as string) ||
+            "",
         }));
         setShowProfile(false);
       }
@@ -1698,18 +1775,41 @@ export default function Home() {
     let active = true;
 
     async function hydrate() {
-      await migrateLegacyLocalStorage(null);
-      const [storedCloset, storedOutfit, storedLooks] = await Promise.all([
-        getClosetItems(null),
-        getCurrentOutfit(null),
-        getSavedLooks<Generated2DLook>(null),
-      ]);
+      // Only REGISTERED users get durable closet/gallery. Read the signed-in user
+      // from the local session (fast, no network) and load THEIR id-scoped data.
+      // Guests load nothing — their uploads/looks are session-only, never persisted.
+      let scopeUser: { id: string; email: string } | null = null;
+      if (isSupabaseConfigured) {
+        try {
+          const { data } = await supabase.auth.getSession();
+          if (data.session?.user) {
+            scopeUser = { id: data.session.user.id, email: data.session.user.email || "" };
+          }
+        } catch {
+          /* treat as guest */
+        }
+      }
+
+      let storedCloset: OutfitItem[] = [];
+      let storedOutfit: Record<string, OutfitItem> = {};
+      let storedLooks: Generated2DLook[] = [];
+      if (scopeUser) {
+        await migrateLegacyLocalStorage(scopeUser);
+        const [c, o, l] = await Promise.all([
+          getClosetItems(scopeUser),
+          getCurrentOutfit(scopeUser),
+          getSavedLooks<Generated2DLook>(scopeUser),
+        ]);
+        storedCloset = c as OutfitItem[];
+        storedOutfit = (o as Record<string, OutfitItem>) || {};
+        storedLooks = l;
+      }
 
       if (!active) return;
 
-      if (storedCloset.length) setClosetItems(storedCloset as OutfitItem[]);
+      if (storedCloset.length) setClosetItems(storedCloset);
       if (storedOutfit && Object.keys(storedOutfit).length) {
-        setOutfit(storedOutfit as Record<string, OutfitItem>);
+        setOutfit(storedOutfit);
       }
       if (storedLooks.length) setGeneratedLooks(storedLooks);
 
@@ -1779,14 +1879,16 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!hydratedRef.current) return;
-    saveClosetItems(null, closetItems);
-  }, [closetItems]);
+    // Persist closet ONLY for registered users, scoped to their id. Guests are
+    // session-only — never written to IndexedDB.
+    if (!hydratedRef.current || !authUser) return;
+    saveClosetItems({ id: authUser.id, email: authUser.email || "" }, closetItems);
+  }, [closetItems, authUser]);
 
   useEffect(() => {
-    if (!hydratedRef.current) return;
-    saveCurrentOutfit(null, outfit);
-  }, [outfit]);
+    if (!hydratedRef.current || !authUser) return;
+    saveCurrentOutfit({ id: authUser.id, email: authUser.email || "" }, outfit);
+  }, [outfit, authUser]);
 
   useEffect(() => {
     if (userIsPaid) return;
@@ -1810,9 +1912,11 @@ export default function Home() {
   }, [accountEmail, closetItems, userIsPaid]);
 
   useEffect(() => {
-    if (!hydratedRef.current) return;
-    saveLooks(null, generatedLooks);
-  }, [generatedLooks]);
+    // Persist the 2D gallery ONLY for registered users. Guest previews stay in
+    // session memory and vanish on refresh.
+    if (!hydratedRef.current || !authUser) return;
+    saveLooks({ id: authUser.id, email: authUser.email || "" }, generatedLooks);
+  }, [generatedLooks, authUser]);
 
   useEffect(() => {
     if (!hydratedRef.current) return;
@@ -2133,6 +2237,9 @@ export default function Home() {
     setAuthUser(null);
     setClosetItems([]);
     setOutfit({});
+    setGeneratedLooks([]);
+    welcomeShownRef.current = false;
+    setShowWelcomeOffer(false);
     setShowProfile(true);
   }
 
@@ -2520,6 +2627,13 @@ export default function Home() {
   async function generate3DModel(sourceLook?: Generated2DLook) {
     // 3D is reconstructed from a finished 2D look (Tripo image-to-3D). Default to
     // the most recent look when none is passed; never fall back to generic 3D.
+    // Guests cannot generate 3D — block BEFORE any work or API call and prompt
+    // them to create an account. (The server route also enforces this.)
+    if (isGuest) {
+      setShowGuest3DGate(true);
+      return;
+    }
+
     const look = sourceLook ?? generatedLooks[0];
     if (!look?.imageUrl) {
       setActivePage("studio2d");
@@ -2568,11 +2682,19 @@ export default function Home() {
     }
 
     try {
+      // Send the Supabase access token so the route can verify a registered user
+      // (guests are rejected server-side before any Tripo call).
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+
       // Kick off the Tripo task and return FAST — never wait for the 1–3 min
       // reconstruction. The polling loop tracks it to completion.
       const response = await fetch("/api/3d/jobs/start", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({
           source2DResultId: look.id,
           sourceImageUrl: look.imageUrl,
@@ -2587,9 +2709,17 @@ export default function Home() {
       const payload = (await response.json()) as {
         success?: boolean;
         needsApiKey?: boolean;
+        needsAccount?: boolean;
         message?: string;
         job?: { tripoTaskId?: string; status?: ThreeDJob["status"] };
       };
+
+      // Server rejected an unauthenticated request — surface the account gate.
+      if (response.status === 401 || payload.needsAccount) {
+        setIsGenerating3D(false);
+        setShowGuest3DGate(true);
+        return;
+      }
 
       const startedJob = payload.job;
       if (!response.ok || !payload.success || !startedJob?.tripoTaskId) {
@@ -3107,6 +3237,7 @@ export default function Home() {
           profile={profile}
           setProfile={setProfile}
           onClose={saveProfile}
+          initialMode={authInitialMode}
         />
       )}
       {upgradeReason && (
@@ -3116,6 +3247,99 @@ export default function Home() {
           onStartWeekly={handleStartWeeklySubscription}
           reason={upgradeReason}
         />
+      )}
+      {showWelcomeOffer && (
+        <div className="fixed inset-0 z-[55] grid place-items-center overflow-y-auto bg-zinc-950/60 px-4 py-8 backdrop-blur-md">
+          <div className="w-full max-w-lg rounded-2xl border border-white/20 bg-[#f7f8f3] p-6 shadow-2xl">
+            <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">
+              Wardrobe AI
+            </p>
+            <h2 className="mt-2 text-3xl font-black tracking-tight">
+              {welcomeName ? `Welcome, ${welcomeName} — your account is ready.` : "Welcome to Wardrobe AI"}
+            </h2>
+            <p className="mt-3 text-sm font-bold leading-6 text-zinc-600">
+              Your account is ready. You can now save outfits, build your virtual closet, and keep
+              your generated looks.
+            </p>
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-white p-4">
+              <p className="text-sm font-black text-zinc-900">Want more from your wardrobe?</p>
+              <p className="mt-1 text-sm font-bold leading-6 text-zinc-600">
+                Upgrade to Premium to unlock more generations, unlimited closet storage, faster
+                outfit creation, and 3D model tools.
+              </p>
+            </div>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => {
+                  markWelcomeOfferSeen(authUser);
+                  setShowWelcomeOffer(false);
+                  openUpgradeModal("wardrobe_history");
+                }}
+                className="button-sheen flex-1 rounded-lg bg-zinc-950 px-4 py-3 text-sm font-black text-white shadow-lg active:translate-y-1 active:shadow-inner"
+              >
+                Explore Premium
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  markWelcomeOfferSeen(authUser);
+                  setShowWelcomeOffer(false);
+                }}
+                className="flex-1 rounded-lg border border-zinc-300 bg-white px-4 py-3 text-sm font-black text-zinc-700 active:translate-y-1 active:shadow-inner"
+              >
+                Start creating
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {showGuest3DGate && (
+        <div className="fixed inset-0 z-[55] grid place-items-center overflow-y-auto bg-zinc-950/60 px-4 py-8 backdrop-blur-md">
+          <div className="w-full max-w-md rounded-2xl border border-white/20 bg-[#f7f8f3] p-6 shadow-2xl">
+            <div className="grid h-11 w-11 place-items-center rounded-xl bg-zinc-950 text-white">
+              <Box className="h-5 w-5" />
+            </div>
+            <h2 className="mt-4 text-2xl font-black tracking-tight">
+              Create an account to generate 3D models
+            </h2>
+            <p className="mt-2 text-sm font-bold leading-6 text-zinc-600">
+              3D model generation is available for registered users. Sign up to save your outfits,
+              generate 3D models, and build your virtual wardrobe.
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGuest3DGate(false);
+                  setAuthInitialMode("register");
+                  setShowProfile(true);
+                }}
+                className="button-sheen w-full rounded-lg bg-zinc-950 px-4 py-3 text-sm font-black text-white shadow-lg active:translate-y-1 active:shadow-inner"
+              >
+                Create free account
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGuest3DGate(false);
+                  setAuthInitialMode("signin");
+                  setShowProfile(true);
+                }}
+                className="w-full rounded-lg border border-zinc-300 bg-white px-4 py-3 text-sm font-black text-zinc-700 active:translate-y-1 active:shadow-inner"
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGuest3DGate(false)}
+                className="w-full rounded-lg px-4 py-2 text-xs font-black text-zinc-500 underline-offset-4 hover:underline"
+              >
+                Maybe later
+              </button>
+            </div>
+          </div>
+        </div>
       )}
       {notifications.length > 0 && (
         <div className="fixed right-4 top-4 z-[60] w-[min(92vw,360px)] space-y-2">
@@ -3210,6 +3434,24 @@ export default function Home() {
               >
                 <Settings size={18} />
               </button>
+              {isGuest ? (
+                <>
+                  <span className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-black uppercase tracking-wide text-amber-700">
+                    Guest session
+                  </span>
+                  <button
+                    className="rounded-xl bg-zinc-950 px-4 py-2 text-sm font-black text-white transition active:translate-y-px"
+                    onClick={() => setShowProfile(true)}
+                    type="button"
+                  >
+                    Create account to save
+                  </button>
+                </>
+              ) : (
+                <span className="hidden rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-800 sm:inline">
+                  {welcomeGreeting(welcomeName)}
+                </span>
+              )}
               <button
                 className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black text-zinc-700 transition hover:border-zinc-300 active:translate-y-px"
                 onClick={() => setShowProfile(true)}
@@ -3239,6 +3481,26 @@ export default function Home() {
             </nav>
           </div>
         </header>
+
+        {isGuest &&
+          (activePage === "closet" || activePage === "studio2d" || activePage === "studio3d") && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800">
+              <span>
+                {activePage === "closet" &&
+                  "Guest uploads are temporary and won’t be saved. Create an account to build your permanent closet."}
+                {activePage === "studio2d" &&
+                  "Guest previews are not saved. Create an account to save your generated outfits."}
+                {activePage === "studio3d" && "Create an account to generate 3D models."}
+              </span>
+              <button
+                onClick={() => setShowProfile(true)}
+                type="button"
+                className="rounded-lg bg-zinc-950 px-3 py-1.5 text-xs font-black text-white"
+              >
+                Create account
+              </button>
+            </div>
+          )}
 
         {activePage === "studio2d" && (
           <section className="grid flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">

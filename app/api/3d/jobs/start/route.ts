@@ -10,6 +10,7 @@ import {
   TRIPO_KEY_SETUP_HINT,
 } from "@/lib/tripo-client";
 import { createTripo3DTask } from "@/lib/tripo-3d";
+import { getUserFromRequest } from "@/lib/auth-server";
 
 export const runtime = "nodejs";
 // Returns quickly: one image upload + one Tripo "create task" call (no polling).
@@ -28,6 +29,22 @@ type StartBody = {
 
 export async function POST(request: Request) {
   try {
+    // Registered users only — guests cannot generate 3D. Enforced server-side so
+    // hiding the button in the UI is not the only protection. Checked BEFORE any
+    // Tripo work so no provider call happens for guests/unauthenticated requests.
+    const authedUser = await getUserFromRequest(request);
+    if (!authedUser) {
+      return NextResponse.json(
+        {
+          success: false,
+          provider: "tripo",
+          needsAccount: true,
+          message: "Create an account to generate 3D models.",
+        },
+        { status: 401 }
+      );
+    }
+
     if (!hasTripoApiKey()) {
       return NextResponse.json(
         {
