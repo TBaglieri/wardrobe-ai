@@ -101,7 +101,16 @@ async function hostImageBuffer(
       .from(bucket)
       .upload(storagePath, buffer, { contentType: opts.contentType, upsert: true });
     if (uploadError) {
-      errors.push(`${bucket}: ${uploadError.message}`);
+      const code = (uploadError as { statusCode?: string | number }).statusCode;
+      errors.push(`${bucket} [path=${storagePath}${code ? ` status=${code}` : ""}]: ${uploadError.message}`);
+      // Always visible (incl. production) so the failure is diagnosable; no secrets.
+      console.error("[tryon] upload failed", {
+        host: supabaseHost(),
+        bucket,
+        path: storagePath,
+        statusCode: code,
+        message: uploadError.message,
+      });
       continue;
     }
     const { data, error: signError } = await admin.storage
