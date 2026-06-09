@@ -27,10 +27,10 @@ import {
 } from "@/lib/billing";
 import {
   getWelcomeName,
-  isGuestUser,
+  isPremiumUser,
   isRegisteredUser,
   markWelcomeOfferSeen,
-  shouldShowFirstTimePremiumWelcome,
+  shouldShowPremiumWelcome,
   welcomeGreeting,
 } from "@/lib/account";
 import { isRenderableImageUrl } from "@/lib/image-url";
@@ -1420,6 +1420,12 @@ export default function Home() {
   const [showGuest3DGate, setShowGuest3DGate] = useState(false);
   // Which tab the profile/auth modal opens on (gate buttons pick register vs sign in).
   const [authInitialMode, setAuthInitialMode] = useState<"signin" | "register">("signin");
+  // True once we've determined the signed-in user's plan (free vs premium), so the
+  // welcome decision never fires before isPremium settles (which would briefly show
+  // the free upsell to a premium user). Both the profile load AND the forced-premium
+  // entitlement check must finish before the welcome decides.
+  const [planResolved, setPlanResolved] = useState(false);
+  const [entitlementsResolved, setEntitlementsResolved] = useState(false);
   const welcomeShownRef = useRef(false);
   const [activeClosetPageFilter, setActiveClosetPageFilter] =
     useState<ClosetPageFilter>("All");
@@ -1475,19 +1481,26 @@ export default function Home() {
   const forcedPremiumRef = useRef(false);
   useEffect(() => {
     const email = authUser?.email;
-    if (!email) return;
+    if (!email) {
+      setEntitlementsResolved(true);
+      return;
+    }
     let active = true;
+    setEntitlementsResolved(false);
     (async () => {
       try {
         const res = await fetch(`/api/account/entitlements?email=${encodeURIComponent(email)}`);
-        if (!res.ok) return;
-        const data = (await res.json()) as { premium?: boolean };
-        if (active && data?.premium) {
-          forcedPremiumRef.current = true;
-          setIsPremium(true);
+        if (res.ok) {
+          const data = (await res.json()) as { premium?: boolean };
+          if (active && data?.premium) {
+            forcedPremiumRef.current = true;
+            setIsPremium(true);
+          }
         }
       } catch {
         /* ignore — entitlement check is best-effort */
+      } finally {
+        if (active) setEntitlementsResolved(true);
       }
     })();
     return () => {
@@ -1502,18 +1515,24 @@ export default function Home() {
       welcomeShownRef.current = false;
       return;
     }
+    // Wait until the plan (free vs premium) is known — BOTH the profile load and
+    // the forced-premium entitlement check — so a premium user never briefly sees
+    // the free upsell before isPremium resolves.
+    if (!planResolved || !entitlementsResolved) return;
     if (welcomeShownRef.current) return;
     welcomeShownRef.current = true;
-    if (shouldShowFirstTimePremiumWelcome(authUser)) {
+    // First-time premium-upsell modal: registered FREE users only, shown once.
+    if (shouldShowPremiumWelcome(authUser, { isPremium })) {
       setShowWelcomeOffer(true);
       return;
     }
+    // Otherwise a small friendly greeting. Premium/pro users get NO upsell line.
     const name = getWelcomeName(profile.name, authUser);
     showToast(`${welcomeGreeting(name)}${name ? ". Ready to create a new outfit?" : "."}`, {
-      subtext: isPremium ? undefined : "Premium unlocks more generations and 3D tools.",
+      subtext: isPremiumUser({ isPremium }) ? undefined : "Premium unlocks more generations and 3D tools.",
       type: "success",
     });
-  }, [authUser, profile.name, isPremium, showToast]);
+  }, [authUser, planResolved, entitlementsResolved, isPremium, profile.name, showToast]);
   const [threeDJobs, setThreeDJobs] = useState<ThreeDJob[]>([]);
   const [selected3DJobId, setSelected3DJobId] = useState("");
   // Default open so the identity fields (skin tone, hair color/style, build, age)
@@ -2129,6 +2148,8 @@ export default function Home() {
 
     const currentAuthUser = authUser;
     let isActive = true;
+    // Re-resolve the plan for this user; the welcome waits on this.
+    setPlanResolved(false);
 
     async function loadSupabaseProfile() {
       let response: any = await supabase
@@ -2159,7 +2180,11 @@ export default function Home() {
       setIsPremium(Boolean(row.is_premium) || forcedPremiumRef.current);
     }
 
-    loadSupabaseProfile();
+    // Mark the plan resolved once the load attempt completes (any outcome), so the
+    // welcome can decide free-vs-premium with the correct value.
+    loadSupabaseProfile().finally(() => {
+      if (isActive) setPlanResolved(true);
+    });
 
     return () => {
       isActive = false;
@@ -3299,7 +3324,7 @@ export default function Home() {
           reason={upgradeReason}
         />
       )}
-      {showWelcomeOffer && (
+      {showWelcomeOffer && !isPremium && (
         <div className="fixed inset-0 z-[55] grid place-items-center overflow-y-auto bg-zinc-950/60 px-4 py-8 backdrop-blur-md">
           <div className="w-full max-w-lg rounded-2xl border border-white/20 bg-[#f7f8f3] p-6 shadow-2xl">
             <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">

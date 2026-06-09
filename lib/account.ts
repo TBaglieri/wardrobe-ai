@@ -87,7 +87,46 @@ export function markWelcomeOfferSeen(user: AppUser): void {
   }
 }
 
-/** Strong first-time premium welcome shows only when registered + not seen yet. */
-export function shouldShowFirstTimePremiumWelcome(user: AppUser): boolean {
-  return isRegisteredUser(user) && !hasSeenWelcomeOffer(user);
+/**
+ * Plan detection. The app's real premium signal is the `isPremium` boolean
+ * (derived from profile.is_premium + dev override + forced-premium entitlement),
+ * surfaced on the planUser object as `isPaid`/`subscriptionActive`. We accept any
+ * of the common fields here so this keeps working if the plan model grows
+ * (Stripe `subscriptionStatus`, a `tier`/`plan` string, an `isPro` flag, …).
+ */
+export type PlanLike = {
+  isPremium?: boolean | null;
+  isPaid?: boolean | null;
+  isPro?: boolean | null;
+  subscriptionActive?: boolean | null;
+  subscriptionStatus?: string | null;
+  tier?: string | null;
+  plan?: string | null;
+};
+
+export function isPremiumUser(plan?: PlanLike | null): boolean {
+  if (!plan) return false;
+  if (plan.isPremium || plan.isPaid || plan.isPro || plan.subscriptionActive) return true;
+  const status = (plan.subscriptionStatus || "").toLowerCase();
+  if (["active", "trialing", "past_due"].includes(status)) return true;
+  const tier = (plan.tier || plan.plan || "").toLowerCase();
+  return ["premium", "pro", "paid"].includes(tier);
+}
+
+/** A "free" user here means NOT on any premium/pro/paid plan. */
+export function isFreeUser(plan?: PlanLike | null): boolean {
+  return !isPremiumUser(plan);
+}
+
+/**
+ * Strong first-time premium-upsell welcome: ONLY for a registered FREE user who
+ * hasn't seen it yet. Never for guests, premium/pro/paid users, or repeat views.
+ */
+export function shouldShowPremiumWelcome(user: AppUser, plan?: PlanLike | null): boolean {
+  return isRegisteredUser(user) && isFreeUser(plan) && !hasSeenWelcomeOffer(user);
+}
+
+/** A small friendly greeting is fine for any registered user (premium = no upsell). */
+export function shouldShowReturningWelcome(user: AppUser): boolean {
+  return isRegisteredUser(user);
 }
