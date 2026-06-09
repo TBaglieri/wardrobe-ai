@@ -12,10 +12,38 @@
   --font-mono: var(--font-geist-mono, "SFMono-Regular");
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans, Arial), Helvetica, sans-serif;
+  /* Kill accidental horizontal scrolling app-wide. Intentional carousels / job
+     rows use their own inner overflow-x-auto, which still works. */
+  overflow-x: hidden;
+}
+
+/* Media + the 3D viewer never force horizontal overflow on small screens. */
+img,
+canvas,
+video,
+svg,
+model-viewer {
+  max-width: 100%;
+}
+
+/* Long unbroken strings (URLs / prompts / file names) wrap instead of overflowing. */
+.break-anywhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Bottom padding that respects the iPhone home-indicator safe area. */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 ::selection {

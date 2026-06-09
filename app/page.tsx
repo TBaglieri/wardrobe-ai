@@ -697,8 +697,8 @@ function ProfileModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-zinc-950/60 px-4 backdrop-blur-md">
-      <div className="w-full max-w-2xl rounded-xl border border-white/20 bg-[#f7f8f3] p-5 shadow-2xl">
+    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-zinc-950/60 px-4 py-6 backdrop-blur-md">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-xl border border-white/20 bg-[#f7f8f3] p-5 shadow-2xl">
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-xs font-black uppercase tracking-[0.22em] text-zinc-500">
@@ -995,8 +995,8 @@ function SubscriptionModal({
   const copy = getUpgradeCopy(reason);
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-zinc-950/60 px-4 backdrop-blur-md">
-      <div className="w-full max-w-3xl rounded-xl border border-white/20 bg-[#f7f8f3] p-5 shadow-2xl">
+    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-zinc-950/60 px-4 py-6 backdrop-blur-md">
+      <div className="max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-xl border border-white/20 bg-[#f7f8f3] p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-black uppercase tracking-[0.22em] text-zinc-500">
@@ -4098,7 +4098,7 @@ export default function Home() {
                   Generate from latest 2D look
                 </button>
               </div>
-              <div className="h-[calc(100vh-300px)] min-h-[460px] overflow-hidden rounded-2xl bg-zinc-950 max-lg:h-[560px]">
+              <div className="h-[calc(100vh-300px)] min-h-[460px] overflow-hidden rounded-2xl bg-zinc-950 max-lg:h-[520px] max-md:h-[440px] max-md:min-h-0">
                 {active3DModelUrl ? (
                   <InteractiveMannequin
                     gender={profile.gender}
