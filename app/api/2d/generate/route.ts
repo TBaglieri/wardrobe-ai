@@ -7,7 +7,7 @@ import {
   pollFashnRun,
 } from "@/lib/fashn-client";
 import { prepareCompositeTryOnImage, prepareTryOnImage } from "@/lib/tryon-prep";
-import { isDurableStorageConfigured } from "@/lib/supabase-admin";
+import { isDurableStorageConfigured, isHostedHttpsUrl } from "@/lib/supabase-admin";
 
 export const runtime = "nodejs";
 // Build prompt + host <=2 direct refs + create FASHN run + poll. Kept under the
@@ -167,12 +167,19 @@ export async function POST(request: Request) {
       .filter((i): i is ClothingItem => Boolean(i))
       .slice(0, 2);
     if (!directItems.length) directItems = autoPickDirect(outfit);
-    const imageItems = directItems
-      .filter((i) => i.imageUrl && !i.imageUrl.startsWith("blob:"))
+    const directWithImages = directItems.filter((i) => Boolean(i.imageUrl));
+    const blobOnlyItems = directWithImages.filter((i) => i.imageUrl!.startsWith("blob:"));
+    const imageItems = directWithImages
+      .filter((i) => !i.imageUrl!.startsWith("blob:"))
       .slice(0, 2);
     if (!imageItems.length) {
+      if (blobOnlyItems.length) {
+        return jsonError(
+          "These items need to be re-uploaded for generation — their images are only temporary (blob:) URLs that FASHN can't fetch. Re-add them to your closet, then try again."
+        );
+      }
       return jsonError(
-        "Choose at least one clothing item with a usable image as a direct reference. Re-upload it if needed — FASHN needs a hosted image, not a blob: URL."
+        "Choose at least one clothing item with a usable image as a direct reference."
       );
     }
     const imageIds = new Set(imageItems.map((i) => i.id || ""));
@@ -212,6 +219,17 @@ export async function POST(request: Request) {
     if (!productImage) {
       return jsonError("Could not host the reference image. Re-upload it before generating.");
     }
+    // Never send blob:/localhost/empty/non-https URLs to FASHN.
+    if (!isHostedHttpsUrl(productImage)) {
+      if (process.env.NODE_ENV !== "production") {
+        console.log("[fashn] product_image is not a hosted https url", {
+          startsWithHttps: productImage.startsWith("https://"),
+          isBlob: productImage.startsWith("blob:"),
+          hasLocalhost: /localhost|127\.0\.0\.1/i.test(productImage),
+        });
+      }
+      return jsonError("Could not create a hosted product board URL. Check Supabase Storage configuration.");
+    }
 
     const imageDescs = imageItems.map((i) => {
       const d = describe(i);
@@ -236,12 +254,20 @@ export async function POST(request: Request) {
     });
 
     if (process.env.NODE_ENV !== "production") {
+      let productImageHost = "(unparseable)";
+      try {
+        productImageHost = new URL(productImage).host;
+      } catch {
+        /* ignore */
+      }
       console.log("[fashn] 2D generate plan", {
         provider: "fashn",
         model: process.env.FASHN_MODEL_NAME?.trim() || "product-to-model",
         imageCategories: imageDescs.map((d) => d.category),
         composited,
         productImageHosted: Boolean(productImage),
+        productImageIsHttps: isHostedHttpsUrl(productImage),
+        productImageSource: productImageHost, // Supabase Storage host, NOT the signed token
         supportingCount: supportingDesc.length,
         supportingCategories: supportingDesc.map((d) => d.category),
         promptChars: prompt.length,

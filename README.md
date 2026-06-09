@@ -10,9 +10,10 @@ and manage a virtual closet. Built with Next.js (App Router) + Supabase + FASHN 
 > composites them into **one labeled product board** (auto-picked, overridable in the
 > Direct References card); any 3rd+ item + your style notes + model details go into one
 > structured prompt. The board/image is upscaled (short side ≥512) and hosted in
-> Supabase (private `wardrobe-3d-models` bucket, `tryon-inputs/` prefix) so FASHN gets a
-> real URL — see `.env.example` (`FASHN_API_KEY`). **3D = Tripo image-to-3D.** (PiAPI
-> Kling remains an experimental fallback at `/api/try-on`.)
+> Supabase (private `wardrobe-clothing` bucket — auto-created if missing; object keys
+> `guest|users/<id>/product-boards/<uuid>.png`) so FASHN gets a real https URL — see
+> `.env.example` (`FASHN_API_KEY`). **3D = Tripo image-to-3D.** (PiAPI Kling remains an
+> experimental fallback at `/api/try-on`.)
 
 ---
 
@@ -90,6 +91,10 @@ these tables (and a public `clothing` Storage bucket):
 - **Storage bucket `clothing`** (public) — uploaded garment images.
 - **Storage bucket `wardrobe-3d-models`** (**private**) — durable copies of completed 3D
   models (see "Durable 3D model storage" below).
+- **Storage bucket `wardrobe-clothing`** (**private**, auto-created on first 2D generation) —
+  2D try-on inputs + composited FASHN product boards (object keys
+  `guest|users/<id>/product-boards/<uuid>.png` and `…/tryon-inputs/<category>/<uuid>.jpg`).
+  Override the name with `SUPABASE_TRYON_BUCKET`.
 
 Enable **Row Level Security** so each user only reads/writes their own rows
 (`auth.uid() = user_id`). Until Supabase is configured, the app gracefully falls back to

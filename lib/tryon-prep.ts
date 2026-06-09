@@ -12,11 +12,43 @@ import sharp from "sharp";
 import { getImageBuffer } from "@/lib/tripo-client";
 import { createCompositeReferenceImage, normalizeImageToPng } from "@/lib/tripo-composite";
 import {
+  buildSupabaseStoragePath,
   getSupabaseAdmin,
   isDurableStorageConfigured,
-  safePathSegment,
-  SUPABASE_3D_BUCKET,
+  isHostedHttpsUrl,
+  resolveTryonBucket,
 } from "@/lib/supabase-admin";
+
+/** Dev-only: log the storage upload plan with no secrets (path safety flags). */
+function logStoragePlan(what: string, bucket: string, path: string, contentType: string): void {
+  if (process.env.NODE_ENV === "production") return;
+  console.log(`[tryon] ${what} → upload plan`, {
+    bucket,
+    path,
+    startsWithSlash: path.startsWith("/"),
+    hasDoubleSlash: path.includes("//"),
+    containsHttpOrBlob: /https?:\/\/|blob:/i.test(path),
+    bucketNameInPath: path.startsWith(`${bucket}/`),
+    contentType,
+  });
+}
+
+/** Dev-only: log the hosted URL's safety flags WITHOUT logging the signed token. */
+function logHostedUrl(what: string, url: string): void {
+  if (process.env.NODE_ENV === "production") return;
+  let host = "(unparseable)";
+  try {
+    host = new URL(url).host;
+  } catch {
+    /* ignore */
+  }
+  console.log(`[tryon] ${what} → hosted url`, {
+    isHttps: url.startsWith("https://"),
+    isBlob: url.startsWith("blob:"),
+    hasLocalhost: /localhost|127\.0\.0\.1/i.test(url),
+    host,
+  });
+}
 
 const TARGET_SHORT_SIDE = 512; // comfortably above PiAPI's ~300px minimum
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -80,19 +112,30 @@ export async function prepareTryOnImage(
 
   const admin = getSupabaseAdmin();
   if (!admin) throw new Error("Storage client unavailable for virtual try-on.");
-  const storagePath = `tryon-inputs/${safePathSegment(ownerSegment, "guest")}/${Date.now()}-${safePathSegment(label, "img")}.jpg`;
+  const bucket = await resolveTryonBucket();
+  const storagePath = buildSupabaseStoragePath({
+    guestId: ownerSegment,
+    type: "tryon-inputs",
+    category: label,
+    extension: "jpg",
+  });
+  logStoragePlan("tryon image", bucket, storagePath, "image/jpeg");
   const { error: uploadError } = await admin.storage
-    .from(SUPABASE_3D_BUCKET)
+    .from(bucket)
     .upload(storagePath, buffer, { contentType: "image/jpeg", upsert: true });
   if (uploadError) {
     throw new Error(`Could not host the try-on image: ${uploadError.message}`);
   }
   const { data, error: signError } = await admin.storage
-    .from(SUPABASE_3D_BUCKET)
+    .from(bucket)
     .createSignedUrl(storagePath, SIGNED_TTL);
   if (signError || !data?.signedUrl) {
     throw new Error("Could not create a hosted URL for the try-on image.");
   }
+  if (!isHostedHttpsUrl(data.signedUrl)) {
+    throw new Error("Could not create a hosted product board URL. Check Supabase Storage configuration.");
+  }
+  logHostedUrl("tryon image", data.signedUrl);
 
   return {
     url: data.signedUrl,
@@ -136,18 +179,28 @@ export async function prepareCompositeTryOnImage(
   const composite = await createCompositeReferenceImage(inputs); // labeled PNG board, short side >=512
   const admin = getSupabaseAdmin();
   if (!admin) throw new Error("Storage client unavailable for virtual try-on.");
-  const storagePath = `tryon-inputs/${safePathSegment(ownerSegment, "guest")}/${Date.now()}-board.png`;
+  const bucket = await resolveTryonBucket();
+  const storagePath = buildSupabaseStoragePath({
+    guestId: ownerSegment,
+    type: "product-boards",
+    extension: "png",
+  });
+  logStoragePlan("product board", bucket, storagePath, "image/png");
   const { error: uploadError } = await admin.storage
-    .from(SUPABASE_3D_BUCKET)
+    .from(bucket)
     .upload(storagePath, composite, { contentType: "image/png", upsert: true });
   if (uploadError) {
     throw new Error(`Could not host the product board: ${uploadError.message}`);
   }
   const { data, error: signError } = await admin.storage
-    .from(SUPABASE_3D_BUCKET)
+    .from(bucket)
     .createSignedUrl(storagePath, SIGNED_TTL);
   if (signError || !data?.signedUrl) {
     throw new Error("Could not create a hosted URL for the product board.");
   }
+  if (!isHostedHttpsUrl(data.signedUrl)) {
+    throw new Error("Could not create a hosted product board URL. Check Supabase Storage configuration.");
+  }
+  logHostedUrl("product board", data.signedUrl);
   return { url: data.signedUrl, storagePath, count: inputs.length };
 }
