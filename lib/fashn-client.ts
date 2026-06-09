@@ -105,23 +105,38 @@ export function normalizeFashnStatus(status: Record<string, unknown>): FashnStat
   return "pending";
 }
 
-/** Defensively pull the first http(s) image URL from a completed FASHN status. */
+/** A FASHN output URL is only usable if it's a real https image URL. */
+function isUsableFashnUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const u = value.trim();
+  return u.startsWith("https://") && !/(localhost|127\.0\.0\.1)/i.test(u);
+}
+
+/**
+ * Defensively pull the first USABLE (https) image URL from a completed FASHN
+ * status. Arrays are filtered to valid entries only — null/empty/placeholder
+ * outputs are ignored, never turned into a blank result. Logs (dev only) when a
+ * completed status carries outputs but none are usable.
+ */
 export function extractFashnImageUrl(status: Record<string, unknown>): string {
   const out = status.output as unknown;
   if (Array.isArray(out)) {
-    const first = out.find((u) => typeof u === "string" && /^https?:\/\//.test(u));
-    if (typeof first === "string") return first;
+    const valid = out.filter(isUsableFashnUrl);
+    if (valid.length) return valid[0];
+    if (out.length && process.env.NODE_ENV !== "production") {
+      console.log("[fashn] completed output array had no usable https URLs:", out);
+    }
   }
   const outObj = (typeof out === "object" && out ? out : {}) as Record<string, unknown>;
   const candidates: unknown[] = [
-    (status.output_url as unknown),
-    (status.image_url as unknown),
+    status.output_url,
+    status.image_url,
     outObj.image_url,
     outObj.url,
-    Array.isArray(outObj.images) ? outObj.images[0] : undefined,
+    Array.isArray(outObj.images) ? outObj.images.find(isUsableFashnUrl) : undefined,
   ];
   for (const c of candidates) {
-    if (typeof c === "string" && /^https?:\/\//.test(c)) return c;
+    if (isUsableFashnUrl(c)) return c;
   }
   return "";
 }

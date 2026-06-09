@@ -33,6 +33,7 @@ import {
   shouldShowFirstTimePremiumWelcome,
   welcomeGreeting,
 } from "@/lib/account";
+import { isRenderableImageUrl } from "@/lib/image-url";
 import type { User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
@@ -1434,6 +1435,9 @@ export default function Home() {
     defaultModelPreferences
   );
   const [generatedImageUrl, setGeneratedImageUrl] = useState("");
+  // Look ids whose image failed to load at runtime (expired/404/blocked) — used to
+  // drop the card instead of showing a blank gray box with a broken-image glyph.
+  const [brokenLookIds, setBrokenLookIds] = useState<Set<string>>(new Set());
   const [generatedModelUrl, setGeneratedModelUrl] = useState("");
   // Resolved URL the main viewer actually loads (durable Supabase, else Tripo).
   const [activeViewerUrl, setActiveViewerUrl] = useState("");
@@ -1541,6 +1545,11 @@ export default function Home() {
   const isRegistered = isRegisteredUser(authUser);
   const isGuest = !isRegistered;
   const welcomeName = getWelcomeName(profile.name, authUser);
+  // Only render looks with a real, loadable image — drops blank/broken cards
+  // (invalid/expired URLs or images that failed to load at runtime).
+  const renderableLooks = generatedLooks.filter(
+    (look) => isRenderableImageUrl(look.imageUrl) && !brokenLookIds.has(look.id)
+  );
   const visibleClosetItems = expireFreeTemporaryClosetItems(planUser, closetItems).filter(
     (item) => userIsPaid || isTemporaryClosetItemVisible(item)
   );
@@ -1811,7 +1820,10 @@ export default function Home() {
       if (storedOutfit && Object.keys(storedOutfit).length) {
         setOutfit(storedOutfit);
       }
-      if (storedLooks.length) setGeneratedLooks(storedLooks);
+      // Drop any previously-saved looks with a missing/invalid image so old
+      // broken records never reappear as blank cards.
+      const validStoredLooks = storedLooks.filter((look) => isRenderableImageUrl(look.imageUrl));
+      if (validStoredLooks.length) setGeneratedLooks(validStoredLooks);
 
       // Job history is lightweight metadata in localStorage. Heavy source
       // thumbnails (base64) are rehydrated from IndexedDB, keyed by job id.
@@ -2576,6 +2588,13 @@ export default function Home() {
       if (!response.ok || !payload.success || !payload.generatedImageUrl) {
         throw new Error(payload.message || "The 2D image provider did not return a generated image.");
       }
+      // Only accept a real, renderable https image — never create a look (or a
+      // blank card) from an empty/invalid/non-https URL.
+      if (!isRenderableImageUrl(payload.generatedImageUrl)) {
+        throw new Error(
+          "Generation completed but no usable image was returned. Please try again."
+        );
+      }
 
       setGeneratedImageUrl(payload.generatedImageUrl);
       const look: Generated2DLook = {
@@ -2634,11 +2653,18 @@ export default function Home() {
       return;
     }
 
-    const look = sourceLook ?? generatedLooks[0];
+    const look = sourceLook ?? renderableLooks[0];
     if (!look?.imageUrl) {
       setActivePage("studio2d");
       setGenerationMessage(
         "Generate a 2D outfit preview first, then tap “Generate 3D model” on that look."
+      );
+      return;
+    }
+    // Never send an invalid/expired/non-https image to Tripo.
+    if (!isRenderableImageUrl(look.imageUrl)) {
+      setGenerationMessage(
+        "This 2D result is missing a valid image and cannot be used for 3D. Generate a new 2D preview and try again."
       );
       return;
     }
@@ -3737,9 +3763,9 @@ export default function Home() {
                   )}
                 </div>
 
-                {generatedLooks.length ? (
+                {renderableLooks.length ? (
                   <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {generatedLooks.map((look) => (
+                    {renderableLooks.map((look) => (
                       <article
                         key={look.id}
                         className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#f7faf6]"
@@ -3748,6 +3774,13 @@ export default function Home() {
                           src={look.imageUrl}
                           alt="Generated wardrobe preview"
                           className="aspect-[4/5] w-full object-cover"
+                          onError={() =>
+                            setBrokenLookIds((prev) => {
+                              const next = new Set(prev);
+                              next.add(look.id);
+                              return next;
+                            })
+                          }
                         />
                         <div className="space-y-3 p-4">
                           <div>
@@ -4033,8 +4066,8 @@ export default function Home() {
                 </div>
                 <button
                   className="rounded-xl bg-zinc-950 px-4 py-3 text-sm font-black text-white transition active:translate-y-px disabled:opacity-60"
-                  disabled={isGenerating3D || !generatedLooks[0]}
-                  onClick={() => void generate3DModel(generatedLooks[0])}
+                  disabled={isGenerating3D || !renderableLooks[0]}
+                  onClick={() => void generate3DModel(renderableLooks[0])}
                   type="button"
                 >
                   Generate from latest 2D look
