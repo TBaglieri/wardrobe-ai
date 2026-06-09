@@ -9,6 +9,7 @@ import {
   SUPABASE_3D_BUCKET,
   SUPABASE_TRYON_BUCKET,
 } from "@/lib/supabase-admin";
+import { normalizeSupabaseUrl } from "@/lib/supabase-url";
 import { hasFashnKey } from "@/lib/fashn-client";
 
 export const runtime = "nodejs";
@@ -50,11 +51,20 @@ function supabaseHost(): string {
 export async function GET(request: Request) {
   const runTest = new URL(request.url).searchParams.get("test") === "1";
   const rawUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+  let urlPathname = "?";
+  try {
+    urlPathname = new URL(rawUrl).pathname;
+  } catch {
+    /* ignore */
+  }
   const report: Record<string, unknown> = {
     ok: false,
     note: "No secrets are included in this response (only the key's role claim, never the key).",
     nodeEnv: process.env.NODE_ENV,
     supabaseHost: supabaseHost(),
+    supabaseUrlPathname: urlPathname, // should be "" or "/"; anything else mis-routes the SDK
+    supabaseUrlHasPath: urlPathname !== "" && urlPathname !== "/",
+    normalizedUrl: normalizeSupabaseUrl(rawUrl), // the origin the client actually uses (public value)
     supabaseUrlHasTrailingSlash: /\/$/.test(rawUrl),
     supabaseUrlHasWhitespace: rawUrl !== (process.env.NEXT_PUBLIC_SUPABASE_URL || ""),
     serviceKeyPresent: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
@@ -65,9 +75,11 @@ export async function GET(request: Request) {
     fashnKeyPresent: hasFashnKey(),
   };
 
-  if (/\/$/.test(rawUrl)) {
+  if (report.supabaseUrlHasPath) {
+    report.recommendation = `NEXT_PUBLIC_SUPABASE_URL has a PATH ("${urlPathname}") — it must be ONLY the project origin. The app now reduces it to ${normalizeSupabaseUrl(rawUrl)} automatically; set the Vercel env var to exactly that (no path, no trailing slash) and redeploy.`;
+  } else if (/\/$/.test(rawUrl)) {
     report.recommendation =
-      "NEXT_PUBLIC_SUPABASE_URL has a trailing slash. The app now strips it automatically, but for cleanliness remove the trailing slash in your Vercel env var and redeploy.";
+      "NEXT_PUBLIC_SUPABASE_URL has a trailing slash. The app now strips it automatically, but for cleanliness remove it in your Vercel env var and redeploy.";
   }
 
   const admin = getSupabaseAdmin();
