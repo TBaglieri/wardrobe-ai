@@ -71,7 +71,10 @@ export async function createTripo3DTask(
   // 2. Create the image_to_model task — the uploaded 2D image is the sole input.
   // Quality knobs trade reconstruction TIME (+ Tripo credits) for a better model.
   // 3D is async (start + poll), so slower Tripo runs never hit the serverless cap.
-  const modelVersion = process.env.TRIPO_MODEL_VERSION?.trim();
+  const envModelVersion = process.env.TRIPO_MODEL_VERSION?.trim();
+  // Default to v3.0 (best geometry) so quality is on by default with no env setup.
+  // If this ever gets rejected, the retry-minimal fallback drops it (provider default).
+  const modelVersion = envModelVersion || "v3.0-20250812";
   // "detailed" = higher-resolution textures (default here, since 3D isn't time-
   // critical). Set TRIPO_TEXTURE_QUALITY=standard to go back to the faster path.
   const textureQuality = process.env.TRIPO_TEXTURE_QUALITY?.trim() || "detailed";
@@ -124,7 +127,9 @@ export async function createTripo3DTask(
         texture: true,
         pbr: true,
       };
-      if (modelVersion) minimal.model_version = modelVersion;
+      // Only keep an EXPLICIT (env-set) version in the fallback — never the
+      // hardcoded default — so a retired/invalid version can't block recovery.
+      if (envModelVersion) minimal.model_version = envModelVersion;
       taskId = await createTripoTask(apiKey, minimal, { type: "image_to_model" });
     } else {
       throw error;
