@@ -212,9 +212,7 @@ export async function POST(request: Request) {
       if (process.env.NODE_ENV !== "production") {
         console.log("[fashn] reference hosting failed", { message: msg, composited });
       }
-      return jsonError(
-        `Could not host the reference image${composited ? "s" : ""} (${msg}). Re-upload — FASHN needs a Supabase-hosted URL, not a blob: or localhost URL.`
-      );
+      return jsonError(`Could not host the reference image${composited ? "s" : ""}. ${msg}`);
     }
     if (!productImage) {
       return jsonError("Could not host the reference image. Re-upload it before generating.");

@@ -17,6 +17,7 @@ import {
   isDurableStorageConfigured,
   isHostedHttpsUrl,
   resolveTryonBucket,
+  SUPABASE_3D_BUCKET,
 } from "@/lib/supabase-admin";
 
 /** Dev-only: log the storage upload plan with no secrets (path safety flags). */
@@ -53,6 +54,73 @@ function logHostedUrl(what: string, url: string): void {
 const TARGET_SHORT_SIDE = 512; // comfortably above PiAPI's ~300px minimum
 const MAX_BYTES = 3 * 1024 * 1024;
 const SIGNED_TTL = 60 * 60; // 1h — PiAPI fetches within seconds of task creation
+
+function supabaseHost(): string {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || "").host || "?";
+  } catch {
+    return "?";
+  }
+}
+
+/**
+ * Upload an image buffer to Supabase Storage and return a signed https URL.
+ * Tries the resolved try-on bucket first, then falls back to the known-good 3D
+ * bucket, so an environment-specific problem with one bucket auto-recovers. On
+ * total failure it throws a self-diagnosing error (Supabase host + buckets tried
+ * + the exact server message) containing NO secrets.
+ */
+async function hostImageBuffer(
+  buffer: Buffer,
+  opts: {
+    ownerSegment: string;
+    type: string;
+    category?: string;
+    extension: "png" | "jpg" | "webp";
+    contentType: string;
+    label: string;
+  }
+): Promise<{ url: string; storagePath: string; bucket: string }> {
+  const admin = getSupabaseAdmin();
+  if (!admin) throw new Error("Storage client unavailable for virtual try-on.");
+
+  const resolved = await resolveTryonBucket();
+  const buckets = resolved === SUPABASE_3D_BUCKET ? [resolved] : [resolved, SUPABASE_3D_BUCKET];
+  const errors: string[] = [];
+
+  for (const bucket of buckets) {
+    const storagePath = buildSupabaseStoragePath({
+      guestId: opts.ownerSegment,
+      type: opts.type,
+      category: opts.category,
+      extension: opts.extension,
+    });
+    logStoragePlan(opts.label, bucket, storagePath, opts.contentType);
+
+    const { error: uploadError } = await admin.storage
+      .from(bucket)
+      .upload(storagePath, buffer, { contentType: opts.contentType, upsert: true });
+    if (uploadError) {
+      errors.push(`${bucket}: ${uploadError.message}`);
+      continue;
+    }
+    const { data, error: signError } = await admin.storage
+      .from(bucket)
+      .createSignedUrl(storagePath, SIGNED_TTL);
+    if (signError || !data?.signedUrl) {
+      errors.push(`${bucket}: could not sign (${signError?.message || "no url"})`);
+      continue;
+    }
+    if (!isHostedHttpsUrl(data.signedUrl)) {
+      errors.push(`${bucket}: signed url not https`);
+      continue;
+    }
+    logHostedUrl(opts.label, data.signedUrl);
+    return { url: data.signedUrl, storagePath, bucket };
+  }
+
+  throw new Error(`upload failed [host=${supabaseHost()} tried=${buckets.join(",")}] ${errors.join(" | ")}`);
+}
 
 export type PreparedTryOnImage = {
   url: string;
@@ -110,35 +178,17 @@ export async function prepareTryOnImage(
   }
   const processed = await sharp(buffer).metadata();
 
-  const admin = getSupabaseAdmin();
-  if (!admin) throw new Error("Storage client unavailable for virtual try-on.");
-  const bucket = await resolveTryonBucket();
-  const storagePath = buildSupabaseStoragePath({
-    guestId: ownerSegment,
+  const { url, storagePath } = await hostImageBuffer(buffer, {
+    ownerSegment,
     type: "tryon-inputs",
     category: label,
     extension: "jpg",
+    contentType: "image/jpeg",
+    label: "tryon image",
   });
-  logStoragePlan("tryon image", bucket, storagePath, "image/jpeg");
-  const { error: uploadError } = await admin.storage
-    .from(bucket)
-    .upload(storagePath, buffer, { contentType: "image/jpeg", upsert: true });
-  if (uploadError) {
-    throw new Error(`Could not host the try-on image: ${uploadError.message}`);
-  }
-  const { data, error: signError } = await admin.storage
-    .from(bucket)
-    .createSignedUrl(storagePath, SIGNED_TTL);
-  if (signError || !data?.signedUrl) {
-    throw new Error("Could not create a hosted URL for the try-on image.");
-  }
-  if (!isHostedHttpsUrl(data.signedUrl)) {
-    throw new Error("Could not create a hosted product board URL. Check Supabase Storage configuration.");
-  }
-  logHostedUrl("tryon image", data.signedUrl);
 
   return {
-    url: data.signedUrl,
+    url,
     storagePath,
     originalWidth: ow,
     originalHeight: oh,
@@ -177,30 +227,12 @@ export async function prepareCompositeTryOnImage(
   }
 
   const composite = await createCompositeReferenceImage(inputs); // labeled PNG board, short side >=512
-  const admin = getSupabaseAdmin();
-  if (!admin) throw new Error("Storage client unavailable for virtual try-on.");
-  const bucket = await resolveTryonBucket();
-  const storagePath = buildSupabaseStoragePath({
-    guestId: ownerSegment,
+  const { url, storagePath } = await hostImageBuffer(composite, {
+    ownerSegment,
     type: "product-boards",
     extension: "png",
+    contentType: "image/png",
+    label: "product board",
   });
-  logStoragePlan("product board", bucket, storagePath, "image/png");
-  const { error: uploadError } = await admin.storage
-    .from(bucket)
-    .upload(storagePath, composite, { contentType: "image/png", upsert: true });
-  if (uploadError) {
-    throw new Error(`Could not host the product board: ${uploadError.message}`);
-  }
-  const { data, error: signError } = await admin.storage
-    .from(bucket)
-    .createSignedUrl(storagePath, SIGNED_TTL);
-  if (signError || !data?.signedUrl) {
-    throw new Error("Could not create a hosted URL for the product board.");
-  }
-  if (!isHostedHttpsUrl(data.signedUrl)) {
-    throw new Error("Could not create a hosted product board URL. Check Supabase Storage configuration.");
-  }
-  logHostedUrl("product board", data.signedUrl);
-  return { url: data.signedUrl, storagePath, count: inputs.length };
+  return { url, storagePath, count: inputs.length };
 }
