@@ -9,6 +9,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { normalizeSupabaseUrl } from "@/lib/supabase-url";
 
 export const SUPABASE_3D_BUCKET = "wardrobe-3d-models";
 
@@ -29,7 +30,7 @@ export function getSupabaseAdmin(): SupabaseClient | null {
   if (!isDurableStorageConfigured()) return null;
   if (cached) return cached;
   cached = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL as string,
+    normalizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL),
     process.env.SUPABASE_SERVICE_ROLE_KEY as string,
     { auth: { persistSession: false, autoRefreshToken: false } }
   );

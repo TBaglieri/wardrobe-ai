@@ -65,6 +65,11 @@ export async function GET(request: Request) {
     fashnKeyPresent: hasFashnKey(),
   };
 
+  if (/\/$/.test(rawUrl)) {
+    report.recommendation =
+      "NEXT_PUBLIC_SUPABASE_URL has a trailing slash. The app now strips it automatically, but for cleanliness remove the trailing slash in your Vercel env var and redeploy.";
+  }
+
   const admin = getSupabaseAdmin();
   if (!admin) {
     report.error =
