@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { Bookmark, Box, Download, Share2, X } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 import { isRenderableImageUrl } from "@/lib/image-url";
 
 /**
@@ -43,6 +44,7 @@ export function ImagePreviewModal({
   onGenerate3D?: () => void;
   generate3DBusy?: boolean;
 }) {
+  const reduced = useReducedMotion();
   const canRender = isOpen && isRenderableImageUrl(imageUrl);
 
   useEffect(() => {
@@ -71,30 +73,40 @@ export function ImagePreviewModal({
   const closeSpansRow = actionCount % 2 === 1;
 
   return (
-    <div
+    <motion.div
       aria-label={title}
       aria-modal="true"
       role="dialog"
-      className="image-preview-backdrop fixed inset-0 z-[80] grid place-items-center bg-zinc-950/70 px-3 py-4 backdrop-blur-md sm:px-6"
+      className="fixed inset-0 z-[80] grid place-items-center bg-black/80 px-3 py-4 backdrop-blur-md sm:px-6"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: reduced ? 0 : 0.16 }}
       onClick={onClose}
     >
-      <div
-        className="image-preview-panel flex max-h-[90dvh] w-full max-w-[min(90vw,860px)] flex-col overflow-hidden rounded-2xl border border-white/20 bg-[#f7f8f3] shadow-2xl"
+      <motion.div
+        className="flex max-h-[90dvh] w-full max-w-[min(90vw,860px)] flex-col overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-ink-2 shadow-2xl shadow-black/70"
+        initial={{ opacity: 0, y: reduced ? 0 : 14, scale: reduced ? 1 : 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={
+          reduced
+            ? { duration: 0 }
+            : { type: "spring", stiffness: 380, damping: 32, mass: 0.9 }
+        }
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 border-b border-zinc-200 px-4 py-3 sm:px-5">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-4 py-3 sm:px-5">
           <div className="min-w-0">
-            <p className="text-[11px] font-black uppercase tracking-[0.22em] text-emerald-700">
-              {eyebrow}
+            <p className="font-hud text-[10px] text-volt">{eyebrow}</p>
+            <p className="font-display mt-0.5 truncate text-lg italic tracking-tight text-bone">
+              {title}
             </p>
-            <p className="mt-0.5 truncate text-lg font-black tracking-tight">{title}</p>
             {subtitle ? (
-              <p className="truncate text-xs font-bold text-zinc-500">{subtitle}</p>
+              <p className="truncate text-xs font-medium text-bone/50">{subtitle}</p>
             ) : null}
           </div>
           <button
             aria-label="Close preview"
-            className="grid h-10 w-10 flex-none place-items-center rounded-xl border border-zinc-200 bg-white text-zinc-600 shadow-sm transition hover:border-zinc-300 active:translate-y-px"
+            className="btn-ghost grid h-10 w-10 flex-none place-items-center rounded-xl"
             onClick={onClose}
             type="button"
           >
@@ -102,9 +114,8 @@ export function ImagePreviewModal({
           </button>
         </div>
 
-        {/* Dark media stage, matching the app's other media surfaces (3D viewer,
-            job previews), so the generated photo reads as the hero. */}
-        <div className="grid min-h-0 flex-1 place-items-center overflow-hidden bg-zinc-950 p-3 sm:p-5">
+        {/* Black media stage — the generated photo reads as the hero. */}
+        <div className="grid min-h-0 flex-1 place-items-center overflow-hidden bg-black p-3 sm:p-5">
           <img
             src={imageUrl}
             alt={title}
@@ -112,10 +123,10 @@ export function ImagePreviewModal({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2 border-t border-zinc-200 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:px-5">
+        <div className="grid grid-cols-2 gap-2 border-t border-[var(--line)] px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:px-5">
           {onDownload && (
             <button
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-black transition hover:border-zinc-300 active:translate-y-px"
+              className="btn-ghost inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold"
               onClick={onDownload}
               type="button"
             >
@@ -125,7 +136,7 @@ export function ImagePreviewModal({
           )}
           {onShare && (
             <button
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-black transition hover:border-zinc-300 active:translate-y-px"
+              className="btn-ghost inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold"
               onClick={onShare}
               type="button"
             >
@@ -135,7 +146,7 @@ export function ImagePreviewModal({
           )}
           {onSaveOutfit && (
             <button
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-black transition hover:border-zinc-300 active:translate-y-px"
+              className="btn-ghost inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold"
               onClick={onSaveOutfit}
               type="button"
             >
@@ -145,7 +156,7 @@ export function ImagePreviewModal({
           )}
           {onGenerate3D && (
             <button
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 py-2.5 text-sm font-black text-white transition hover:bg-zinc-800 active:translate-y-px disabled:opacity-60"
+              className="btn-volt inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-60"
               disabled={generate3DBusy}
               onClick={onGenerate3D}
               type="button"
@@ -155,7 +166,7 @@ export function ImagePreviewModal({
             </button>
           )}
           <button
-            className={`inline-flex min-h-11 items-center justify-center rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-black text-zinc-600 transition hover:border-zinc-300 active:translate-y-px ${
+            className={`btn-ghost inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2.5 text-sm font-bold text-bone/70 ${
               closeSpansRow ? "col-span-2 sm:col-auto" : ""
             }`}
             onClick={onClose}
@@ -164,7 +175,7 @@ export function ImagePreviewModal({
             Close
           </button>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

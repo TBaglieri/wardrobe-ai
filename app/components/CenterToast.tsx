@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { Check, X } from "lucide-react";
+import { Check, Info, X } from "lucide-react";
 
 export type ToastType = "success" | "error" | "info";
 
@@ -43,8 +43,9 @@ export function CenterToast({
   if (!toast.visible) return null;
 
   const isError = toast.type === "error";
-  const accent = isError ? "bg-red-500" : "bg-emerald-500";
-  const Icon = isError ? X : Check;
+  const isInfo = toast.type === "info";
+  const accent = isError ? "bg-danger text-bone" : "bg-volt text-ink";
+  const Icon = isError ? X : isInfo ? Info : Check;
 
   return (
     // Fixed full-viewport overlay that does not capture clicks or shift layout.
@@ -53,16 +54,16 @@ export function CenterToast({
       role="status"
       className="pointer-events-none fixed inset-0 z-[120] flex items-center justify-center p-4"
     >
-      <div className="center-toast pointer-events-auto flex max-w-[90vw] items-center gap-3 rounded-2xl border border-zinc-200 bg-white/95 px-5 py-4 shadow-2xl shadow-zinc-950/20 backdrop-blur">
+      <div className="center-toast pointer-events-auto flex max-w-[90vw] items-center gap-3 rounded-2xl border border-[var(--line-strong)] bg-ink-3/95 px-5 py-4 shadow-2xl shadow-black/60 backdrop-blur-md">
         <span
-          className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-white ${accent}`}
+          className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${accent}`}
         >
-          <Icon size={20} strokeWidth={3} />
+          <Icon size={18} strokeWidth={3} />
         </span>
         <div className="min-w-0">
-          <p className="text-sm font-black text-zinc-950">{toast.message}</p>
+          <p className="text-sm font-bold text-bone">{toast.message}</p>
           {toast.subtext ? (
-            <p className="mt-0.5 text-xs font-semibold text-zinc-500">{toast.subtext}</p>
+            <p className="mt-0.5 text-xs font-medium text-bone/55">{toast.subtext}</p>
           ) : null}
         </div>
       </div>

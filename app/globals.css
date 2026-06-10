@@ -1,26 +1,75 @@
 @import "tailwindcss";
 
+/* ============================================================================
+   WARDROBE AI — "THE DARK ATELIER"
+   A cinematic editorial fashion studio: ink-black environment, bone/ivory
+   typography, one volt-lime accent, film grain, spotlight light. Modals open
+   as ivory "lookbook paper" over the dark studio.
+   ========================================================================== */
+
 :root {
-  --background: #f5f7f2;
-  --foreground: #171717;
+  /* Studio environment */
+  --ink: #0b0b0e; /* page background — near-black, cool cast */
+  --ink-2: #121118; /* raised panel */
+  --ink-3: #19171f; /* higher panel / hover */
+  --ink-4: #211e29; /* highest (chips, inputs on panels) */
+
+  /* Editorial paper (light modal surfaces) */
+  --paper: #f1ede2;
+  --paper-2: #e9e4d6;
+
+  /* Type */
+  --bone: #f2eee3; /* warm ivory text */
+  --bone-60: rgba(242, 238, 227, 0.6);
+  --bone-40: rgba(242, 238, 227, 0.4);
+
+  /* Hairlines */
+  --line: rgba(242, 238, 227, 0.12);
+  --line-strong: rgba(242, 238, 227, 0.24);
+
+  /* The single sharp accent */
+  --volt: #c8fa3d;
+  --volt-dim: rgba(200, 250, 61, 0.14);
+
+  /* Status */
+  --danger: #ff6457;
+  --warn: #ffc65c;
+
+  --background: var(--ink);
+  --foreground: var(--bone);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans, Arial);
-  --font-mono: var(--font-geist-mono, "SFMono-Regular");
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-bone: var(--bone);
+  --color-volt: var(--volt);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+  --font-sans: var(--font-body, "Schibsted Grotesk"), "Helvetica Neue", Arial,
+    sans-serif;
+  --font-mono: var(--font-mono-hud, "IBM Plex Mono"), "SFMono-Regular", Menlo,
+    monospace;
 }
 
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  color-scheme: dark;
+  background: var(--ink);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans, Arial), Helvetica, sans-serif;
+  font-family: var(--font-body, "Schibsted Grotesk"), "Helvetica Neue", Arial,
+    sans-serif;
   /* Kill accidental horizontal scrolling app-wide. Intentional carousels / job
      rows use their own inner overflow-x-auto, which still works. */
   overflow-x: hidden;
@@ -47,8 +96,8 @@ model-viewer {
 }
 
 ::selection {
-  background: #34d399;
-  color: #10110f;
+  background: var(--volt);
+  color: var(--ink);
 }
 
 button,
@@ -60,37 +109,212 @@ textarea {
   -webkit-tap-highlight-color: transparent;
 }
 
-button:not(:disabled),
-a[href],
-label {
-  transform-style: preserve-3d;
+/* Visible keyboard focus everywhere — volt hairline ring on the dark studio. */
+:focus-visible {
+  outline: 2px solid var(--volt);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ----------------------------------------------------------------------------
+   Design-system component classes. Declared inside @layer components so plain
+   Tailwind utilities (normal-case, tracking-normal, p-*, …) can still override
+   them per-element — unlayered styles would always win over layered utilities.
+   -------------------------------------------------------------------------- */
+@layer components {
+
+/* ----------------------------------------------------------------------------
+   Type voices
+   -------------------------------------------------------------------------- */
+
+/* Editorial display serif for studio headlines + the wordmark. */
+.font-display {
+  font-family: var(--font-display, "Fraunces"), "Iowan Old Style", Georgia,
+    "Times New Roman", serif;
+  letter-spacing: -0.02em;
+}
+
+/* Studio HUD voice: eyebrows, statuses, index numbers, meta readouts. */
+.font-hud {
+  font-family: var(--font-mono-hud, "IBM Plex Mono"), "SFMono-Regular", Menlo,
+    monospace;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+/* ----------------------------------------------------------------------------
+   Studio atmosphere — grain, spotlights, hairlines
+   -------------------------------------------------------------------------- */
+
+/* Film grain over the whole studio. Pure CSS fractal noise, fixed so it never
+   scrolls with content; pointer-events none so it can never block taps. */
+.atelier-grain {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+
+/* Cinematic studio backdrop: key light upper-left, volt rim low-right, vignette. */
+.atelier-stagelight {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      1100px 700px at 18% -10%,
+      rgba(242, 238, 227, 0.07),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 600px at 88% 112%,
+      rgba(200, 250, 61, 0.05),
+      transparent 55%
+    ),
+    radial-gradient(
+      1600px 1100px at 50% 50%,
+      transparent 60%,
+      rgba(0, 0, 0, 0.5) 100%
+    );
+}
+
+/* Raised studio panel — the app's standard card surface. */
+.panel {
+  background: linear-gradient(
+    180deg,
+    rgba(242, 238, 227, 0.035),
+    rgba(242, 238, 227, 0.012) 38%,
+    transparent
+  );
+  background-color: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+}
+
+/* Inset surface inside a panel (upload wells, inputs, list rows). */
+.well {
+  background-color: rgba(11, 11, 14, 0.55);
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+}
+
+/* Glass bar (header) */
+.glass-bar {
+  background: rgba(11, 11, 14, 0.78);
+  border-bottom: 1px solid var(--line);
+}
+@supports (backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px)) {
+  .glass-bar {
+    background: rgba(11, 11, 14, 0.6);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    backdrop-filter: blur(18px) saturate(1.3);
+  }
+}
+
+/* Ivory lookbook paper — modal panels that open like a printed page. */
+.paper-panel {
+  background:
+    radial-gradient(
+      120% 90% at 80% 0%,
+      rgba(255, 255, 255, 0.65),
+      transparent 50%
+    ),
+    var(--paper);
+  color: #16141a;
+  border: 1px solid rgba(22, 20, 26, 0.14);
+  box-shadow:
+    0 40px 90px rgba(0, 0, 0, 0.6),
+    0 2px 0 rgba(255, 255, 255, 0.5) inset;
+}
+
+/* ----------------------------------------------------------------------------
+   Buttons
+   -------------------------------------------------------------------------- */
+
+/* Primary studio action — volt block, ink text. */
+.btn-volt {
+  background: var(--volt);
+  color: var(--ink);
+  border: 1px solid var(--volt);
   transition:
     transform 150ms ease,
     box-shadow 150ms ease,
+    filter 150ms ease;
+  box-shadow: 0 10px 34px rgba(200, 250, 61, 0.16);
+}
+.btn-volt:hover {
+  filter: brightness(1.06);
+}
+.btn-volt:not(:disabled):active {
+  transform: translateY(2px) scale(0.99);
+  box-shadow: 0 4px 14px rgba(200, 250, 61, 0.12);
+}
+
+/* Secondary — bone hairline ghost. */
+.btn-ghost {
+  background: rgba(242, 238, 227, 0.04);
+  color: var(--bone);
+  border: 1px solid var(--line);
+  transition:
+    transform 150ms ease,
     border-color 150ms ease,
     background-color 150ms ease;
 }
-
-button:not(:disabled):active,
-a[href]:active,
-label:active {
-  box-shadow:
-    inset 0 3px 10px rgba(0, 0, 0, 0.18),
-    0 1px 0 rgba(255, 255, 255, 0.25);
-  transform: translateY(3px) scale(0.985);
+.btn-ghost:hover {
+  border-color: var(--line-strong);
+  background: rgba(242, 238, 227, 0.08);
+}
+.btn-ghost:not(:disabled):active {
+  transform: translateY(2px) scale(0.99);
 }
 
+/* Solid bone — high-contrast secondary (on paper panels: ink). */
+.btn-bone {
+  background: var(--bone);
+  color: var(--ink);
+  border: 1px solid var(--bone);
+  transition:
+    transform 150ms ease,
+    filter 150ms ease;
+}
+.btn-bone:hover {
+  filter: brightness(0.96);
+}
+.btn-bone:not(:disabled):active {
+  transform: translateY(2px) scale(0.99);
+}
+
+/* Ink block on paper panels. */
+.btn-ink {
+  background: #16141a;
+  color: var(--paper);
+  border: 1px solid #16141a;
+  transition:
+    transform 150ms ease,
+    filter 150ms ease;
+}
+.btn-ink:hover {
+  filter: brightness(1.25);
+}
+.btn-ink:not(:disabled):active {
+  transform: translateY(2px) scale(0.99);
+}
+
+/* Sheen sweep for hero CTAs. */
 .button-sheen {
   overflow: hidden;
   position: relative;
 }
-
 .button-sheen::before {
   background: linear-gradient(
     110deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.34) 42%,
-    rgba(255, 255, 255, 0.12) 52%,
+    rgba(255, 255, 255, 0.45) 42%,
+    rgba(255, 255, 255, 0.14) 52%,
     transparent 64%
   );
   content: "";
@@ -99,72 +323,150 @@ label:active {
   transform: translateX(-130%);
   transition: transform 640ms ease;
 }
-
 .button-sheen:hover::before {
   transform: translateX(130%);
 }
-
 .button-sheen > * {
   position: relative;
   z-index: 1;
 }
 
-.studio-grid {
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: linear-gradient(to bottom, transparent, black 12%, black 82%, transparent);
-}
+/* ----------------------------------------------------------------------------
+   Inputs
+   -------------------------------------------------------------------------- */
 
-.runway-surface {
-  background:
-    radial-gradient(circle at 50% 0%, rgba(52, 211, 153, 0.22), transparent 34%),
-    linear-gradient(145deg, rgba(255, 255, 255, 0.06), transparent 36%),
-    linear-gradient(180deg, #171a14 0%, #0f110e 100%);
+.field {
+  background: rgba(11, 11, 14, 0.6);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  color: var(--bone);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
 }
-
-.runway-surface::after {
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-  background-size: 42px 42px;
-  content: "";
-  inset: 0;
-  position: absolute;
+.field::placeholder {
+  color: var(--bone-40);
 }
-
-.runway-scan {
-  background:
-    linear-gradient(
-      180deg,
-      transparent 0%,
-      rgba(52, 211, 153, 0.18) 48%,
-      rgba(52, 211, 153, 0.4) 50%,
-      rgba(52, 211, 153, 0.18) 52%,
-      transparent 100%
-    );
-  mix-blend-mode: screen;
-  animation: scan-y 2.8s ease-in-out infinite;
-  z-index: 5;
+.field:focus {
+  outline: none;
+  border-color: var(--volt);
+  background: rgba(11, 11, 14, 0.85);
 }
-
-.sketchfab-stage {
-  background:
-    var(--model-thumbnail),
-    radial-gradient(circle at 50% 22%, rgba(52, 211, 153, 0.22), transparent 28%),
-    radial-gradient(circle at 50% 78%, rgba(255, 255, 255, 0.08), transparent 26%),
-    transparent;
-  background-position: center, center, center, center;
+select.field {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23f2eee3' stroke-opacity='.55' stroke-width='1.6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-size: cover, auto, auto, auto;
+  background-position: right 0.9rem center;
+  padding-right: 2.4rem;
+}
+select.field option {
+  background: var(--ink-3);
+  color: var(--bone);
 }
 
-.sketchfab-stage iframe {
-  background: transparent;
-  display: block;
+/* Paper (light) variants for the lookbook modals. */
+.field-paper {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(22, 20, 26, 0.18);
+  border-radius: 0.75rem;
+  color: #16141a;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+.field-paper::placeholder {
+  color: rgba(22, 20, 26, 0.38);
+}
+.field-paper:focus {
+  outline: none;
+  border-color: #16141a;
+  background: #ffffff;
+}
+.field-paper:disabled {
+  background: rgba(22, 20, 26, 0.06);
+  color: rgba(22, 20, 26, 0.5);
+}
+select.field-paper {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2316141a' stroke-opacity='.6' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.9rem center;
+  padding-right: 2.4rem;
 }
 
+/* ----------------------------------------------------------------------------
+   Motion-adjacent CSS (marquee, shimmer, scan, pulses)
+   -------------------------------------------------------------------------- */
+
+/* Runway ticker — duplicated content scrolls forever. */
+.marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 8%,
+    black 92%,
+    transparent
+  );
+  mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-x 26s linear infinite;
+}
+@keyframes marquee-x {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Shimmer skeleton sweep. */
+.shimmer {
+  position: relative;
+  overflow: hidden;
+  background: var(--ink-3);
+}
+.shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(242, 238, 227, 0.08) 50%,
+    transparent 80%
+  );
+  animation: shimmer-x 1.8s ease-in-out infinite;
+}
+@keyframes shimmer-x {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Volt scan line for generation stages. */
+.scanline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(200, 250, 61, 0.12) 46%,
+    rgba(200, 250, 61, 0.4) 50%,
+    rgba(200, 250, 61, 0.12) 54%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+  animation: scan-y 2.6s ease-in-out infinite;
+}
 @keyframes scan-y {
   0% {
     transform: translateY(-100%);
@@ -177,178 +479,21 @@ label:active {
   }
 }
 
-.floating-mannequin-image {
-  animation: mannequin-float 4.6s ease-in-out infinite;
-  filter: drop-shadow(0 42px 42px rgba(0, 0, 0, 0.38));
+/* Status dot pulse (active 3D jobs, busy states). */
+.pulse-dot {
+  animation: pulse-dot 1.4s ease-in-out infinite;
 }
-
-.perspective-stage {
-  perspective: 1200px;
-  perspective-origin: 50% 42%;
-}
-
-.mannequin-css {
-  --model-rotation: 0deg;
-  height: min(72vh, 540px);
-  min-height: 440px;
-  min-width: 180px;
-  position: relative;
-  transform: rotateY(var(--model-rotation));
-  transform-style: preserve-3d;
-  width: min(44vw, 230px);
-  will-change: transform;
-}
-
-.mannequin-css.floating-mannequin-image {
-  animation: mannequin-float-rotate 4.8s ease-in-out infinite;
-}
-
-.mannequin-head,
-.mannequin-neck,
-.mannequin-torso,
-.mannequin-arm,
-.mannequin-hip,
-.mannequin-leg {
-  background:
-    radial-gradient(circle at 36% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(210, 220, 222, 0.78) 22%, rgba(127, 143, 147, 0.95) 58%, rgba(68, 82, 87, 1) 100%);
-  box-shadow:
-    inset -18px -24px 34px rgba(22, 32, 36, 0.28),
-    inset 14px 12px 24px rgba(255, 255, 255, 0.42),
-    0 22px 55px rgba(0, 0, 0, 0.28);
-  left: 50%;
-  position: absolute;
-  transform-style: preserve-3d;
-}
-
-.mannequin-head {
-  border-radius: 50% 50% 47% 47%;
-  height: 96px;
-  margin-left: -38px;
-  top: 0;
-  width: 76px;
-}
-
-.mannequin-head.man {
-  height: 92px;
-  margin-left: -41px;
-  width: 82px;
-}
-
-.mannequin-neck {
-  border-radius: 18px;
-  height: 48px;
-  margin-left: -17px;
-  top: 88px;
-  width: 34px;
-}
-
-.mannequin-torso {
-  border-radius: 46% 46% 38% 38%;
-  clip-path: polygon(12% 0, 88% 0, 76% 100%, 24% 100%);
-  height: 210px;
-  margin-left: -75px;
-  top: 122px;
-  width: 150px;
-}
-
-.mannequin-torso.man {
-  clip-path: polygon(4% 0, 96% 0, 72% 100%, 28% 100%);
-  margin-left: -92px;
-  width: 184px;
-}
-
-.mannequin-hip {
-  border-radius: 45%;
-  height: 80px;
-  margin-left: -75px;
-  top: 310px;
-  width: 150px;
-}
-
-.mannequin-hip.man {
-  margin-left: -63px;
-  width: 126px;
-}
-
-.mannequin-arm {
-  border-radius: 28px;
-  height: 220px;
-  top: 138px;
-  width: 42px;
-}
-
-.mannequin-arm.left {
-  margin-left: -128px;
-  transform: rotateZ(8deg) translateZ(-8px);
-}
-
-.mannequin-arm.right {
-  margin-left: 86px;
-  transform: rotateZ(-8deg) translateZ(-8px);
-}
-
-.mannequin-leg {
-  border-radius: 30px 30px 22px 22px;
-  height: 210px;
-  top: 370px;
-  width: 58px;
-}
-
-.mannequin-leg.left {
-  margin-left: -64px;
-  transform: rotateZ(2deg);
-}
-
-.mannequin-leg.right {
-  margin-left: 6px;
-  transform: rotateZ(-2deg);
-}
-
-.mannequin-css::after {
-  background:
-    repeating-linear-gradient(0deg, transparent 0 24px, rgba(55, 70, 76, 0.18) 25px 26px),
-    repeating-linear-gradient(90deg, transparent 0 34px, rgba(55, 70, 76, 0.1) 35px 36px);
-  border-radius: 999px;
-  content: "";
-  inset: 0;
-  opacity: 0.28;
-  pointer-events: none;
-  position: absolute;
-}
-
-@keyframes mannequin-float-rotate {
+@keyframes pulse-dot {
   0%,
   100% {
-    transform: translateY(0) rotateY(var(--model-rotation));
+    opacity: 1;
   }
   50% {
-    transform: translateY(-10px) rotateY(var(--model-rotation));
+    opacity: 0.25;
   }
 }
 
-.mannequin-float {
-  animation: mannequin-float 4.8s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-@keyframes mannequin-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-
-.line-clamp-2 {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
+/* Toast entrance (CenterToast keeps a CSS-only entrance). */
 @keyframes center-toast-in {
   0% {
     opacity: 0;
@@ -359,84 +504,125 @@ label:active {
     transform: translateY(0) scale(1);
   }
 }
-
 .center-toast {
-  animation: center-toast-in 160ms ease-out;
-}
-
-/* In-app 2D lightbox (ImagePreviewModal): backdrop fades, panel pops in with
-   the same timing language as the centered toast. */
-@keyframes image-preview-backdrop-in {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-.image-preview-backdrop {
-  animation: image-preview-backdrop-in 140ms ease-out;
-}
-
-.image-preview-panel {
   animation: center-toast-in 180ms ease-out;
 }
 
-/* Editorial display face for studio headlines + the wordmark. Falls back to
-   refined system serifs when the webfont is unavailable. */
-.font-display {
-  font-family: var(--font-display, "Fraunces"), "Iowan Old Style", Georgia,
-    "Times New Roman", serif;
-  letter-spacing: -0.01em;
+/* ----------------------------------------------------------------------------
+   3D stages (kept from the working viewer plumbing, re-lit for the atelier)
+   -------------------------------------------------------------------------- */
+
+.studio-grid {
+  background-image:
+    linear-gradient(rgba(242, 238, 227, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(242, 238, 227, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black 12%,
+    black 82%,
+    transparent
+  );
 }
 
-/* Horizontally scrollable studio tab bar + closet strips: momentum scrolling
-   on iOS, thin scrollbar, never widens the page. */
+.sketchfab-stage {
+  background:
+    var(--model-thumbnail),
+    radial-gradient(circle at 50% 22%, rgba(200, 250, 61, 0.14), transparent 30%),
+    radial-gradient(circle at 50% 78%, rgba(242, 238, 227, 0.07), transparent 26%),
+    transparent;
+  background-position: center, center, center, center;
+  background-repeat: no-repeat;
+  background-size: cover, auto, auto, auto;
+}
+.sketchfab-stage iframe {
+  background: transparent;
+  display: block;
+}
+
+/* ----------------------------------------------------------------------------
+   Scroll rails (tab bar, closet strips, 3D job carousel)
+   -------------------------------------------------------------------------- */
+
 .studio-tabs {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  scrollbar-color: rgb(212 212 216) transparent;
+  scrollbar-color: rgba(242, 238, 227, 0.22) transparent;
 }
 .studio-tabs::-webkit-scrollbar {
-  height: 6px;
+  height: 5px;
 }
 .studio-tabs::-webkit-scrollbar-thumb {
-  background: rgb(212 212 216);
+  background: rgba(242, 238, 227, 0.22);
   border-radius: 9999px;
 }
 .studio-tabs::-webkit-scrollbar-track {
   background: transparent;
 }
 
-/* Rotating "fit inspiration" lines on the AI Models page fade in on change. */
-@keyframes fit-rotation-in {
-  0% {
-    opacity: 0;
-    transform: translateY(3px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.fit-rotation {
-  animation: fit-rotation-in 420ms ease-out;
-}
-
-/* Subtle horizontal scrollbar for the 3D job carousel (only that row scrolls
-   sideways — never the page body). */
 .job-carousel {
   scrollbar-width: thin;
-  scrollbar-color: rgb(212 212 216) transparent;
+  scrollbar-color: rgba(242, 238, 227, 0.22) transparent;
 }
 .job-carousel::-webkit-scrollbar {
-  height: 8px;
+  height: 7px;
 }
 .job-carousel::-webkit-scrollbar-thumb {
-  background: rgb(212 212 216);
+  background: rgba(242, 238, 227, 0.22);
   border-radius: 9999px;
 }
 .job-carousel::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* ----------------------------------------------------------------------------
+   Misc utilities
+   -------------------------------------------------------------------------- */
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Editorial image treatment — slow zoom on hover (pointer devices only). */
+.editorial-img {
+  transition: transform 700ms cubic-bezier(0.2, 0.6, 0.2, 1);
+}
+@media (hover: hover) {
+  .editorial-card:hover .editorial-img {
+    transform: scale(1.045);
+  }
+}
+
+/* Drag-over highlight for upload wells. */
+.dropzone-active {
+  border-color: var(--volt) !important;
+  background: var(--volt-dim) !important;
+}
+
+} /* end @layer components */
+
+/* ----------------------------------------------------------------------------
+   Reduced motion — kill all non-essential animation, keep usability.
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track,
+  .shimmer::after,
+  .scanline,
+  .pulse-dot,
+  .center-toast {
+    animation: none !important;
+  }
+  .editorial-img,
+  .button-sheen::before {
+    transition: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
 }

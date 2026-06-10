@@ -2,24 +2,39 @@
 
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowUpRight,
   Bookmark,
-  Bot,
   Box,
+  Camera,
   ChevronDown,
   ChevronUp,
   Download,
   Eye,
   EyeOff,
+  Lock,
   LogIn,
   LogOut,
+  Plus,
+  RefreshCw,
   Share2,
   Sparkles,
   Settings,
   Trash2,
   UploadCloud,
   WandSparkles,
+  X,
 } from "lucide-react";
+import {
+  AnimatedPage,
+  FitRotator,
+  GeneratingPanel,
+  ModalShell,
+  Reveal,
+  StatusChip,
+  Ticker,
+} from "@/app/components/motion";
 import { CenterToast, EMPTY_TOAST, type ToastState, type ToastType } from "@/app/components/CenterToast";
 import { ImagePreviewModal } from "@/app/components/ImagePreviewModal";
 import {
@@ -985,220 +1000,252 @@ function ProfileModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-zinc-950/60 px-4 py-6 backdrop-blur-md">
-      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-xl border border-white/20 bg-[#f7f8f3] p-5 shadow-2xl">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-black uppercase tracking-[0.22em] text-zinc-500">
-              Profile
-            </p>
-            <h1 className="mt-2 text-3xl font-black tracking-normal">
-              Your Wardrobe AI profile
-            </h1>
-            <p className="mt-2 text-sm font-bold leading-6 text-zinc-500">
-              Save your preferences, clothing, and generated looks.
-            </p>
-          </div>
-          <div className="grid h-11 w-11 place-items-center rounded-lg bg-zinc-950 text-white">
-            <LogIn className="h-5 w-5" />
-          </div>
+    <ModalShell
+      ariaLabel="Your Wardrobe AI profile"
+      panelClassName="paper-panel max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl p-6 sm:p-8"
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="font-hud text-[10px] text-[#16141a]/55">
+            Wardrobe—AI · Studio Entry
+          </p>
+          <h1 className="font-display mt-3 text-4xl italic leading-[0.95] tracking-tight sm:text-5xl">
+            Step into
+            <br />
+            the studio.
+          </h1>
+          <p className="mt-3 max-w-sm text-sm font-medium leading-6 text-[#16141a]/60">
+            Save your preferences, clothing, and generated looks across devices.
+          </p>
         </div>
+        <div className="grid h-11 w-11 flex-none place-items-center rounded-full bg-[#16141a] text-paper">
+          <LogIn className="h-5 w-5" />
+        </div>
+      </div>
 
-        {!authUser && (
-          <div className="mt-5 grid grid-cols-2 rounded-lg border border-zinc-200 bg-white p-1">
-            {(["signin", "register"] as const).map((mode) => (
-              <button
-                key={mode}
-                onClick={() => setAuthMode(mode)}
-                className={`rounded-md px-4 py-3 text-sm font-black active:translate-y-1 active:shadow-inner ${
-                  authMode === mode ? "bg-zinc-950 text-white" : "text-zinc-500"
-                }`}
-              >
+      {!authUser && (
+        <div className="mt-6 grid grid-cols-2 rounded-xl border border-[#16141a]/15 bg-white/55 p-1">
+          {(["signin", "register"] as const).map((mode) => (
+            <button
+              key={mode}
+              onClick={() => setAuthMode(mode)}
+              className={`relative rounded-lg px-4 py-3 text-sm font-bold transition ${
+                authMode === mode ? "text-paper" : "text-[#16141a]/55 hover:text-[#16141a]"
+              }`}
+            >
+              {authMode === mode && (
+                <motion.span
+                  layoutId="auth-mode-pill"
+                  className="absolute inset-0 rounded-lg bg-[#16141a]"
+                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                />
+              )}
+              <span className="relative z-10">
                 {mode === "signin" ? "Sign in" : "Register"}
-              </button>
-            ))}
-          </div>
-        )}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          {authMode === "register" && (
-            <label>
-              <span className="text-sm font-black text-zinc-700">Name</span>
-              <input
-                value={profile.name}
-                onChange={(event) => setProfile({ ...profile, name: event.target.value })}
-                className="mt-2 w-full rounded-md border border-zinc-200 bg-white px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                placeholder="Your name"
-              />
-            </label>
-          )}
+      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        {authMode === "register" && (
           <label>
-            <span className="text-sm font-black text-zinc-700">Email</span>
+            <span className="font-hud text-[10px] text-[#16141a]/55">Name</span>
             <input
-              value={profile.email}
-              onChange={(event) => setProfile({ ...profile, email: event.target.value })}
-              disabled={Boolean(authUser)}
-              className="mt-2 w-full rounded-md border border-zinc-200 bg-white px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950 disabled:bg-zinc-100 disabled:text-zinc-500"
-              placeholder="you@gmail.com"
+              value={profile.name}
+              onChange={(event) => setProfile({ ...profile, name: event.target.value })}
+              className="field-paper mt-2 w-full px-3 py-3 text-sm font-semibold"
+              placeholder="Your name"
             />
           </label>
-          {!authUser && (
-            <label>
-              <span className="text-sm font-black text-zinc-700">Password</span>
-              <div className="relative mt-2">
-                <input
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  className="w-full rounded-md border border-zinc-200 bg-white px-3 py-3 pr-11 text-sm font-bold outline-none focus:border-zinc-950"
-                  placeholder="8+ characters"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete={authMode === "register" ? "new-password" : "current-password"}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((value) => !value)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute inset-y-0 right-0 grid w-11 place-items-center text-zinc-400 transition hover:text-zinc-700"
+        )}
+        <label>
+          <span className="font-hud text-[10px] text-[#16141a]/55">Email</span>
+          <input
+            value={profile.email}
+            onChange={(event) => setProfile({ ...profile, email: event.target.value })}
+            disabled={Boolean(authUser)}
+            className="field-paper mt-2 w-full px-3 py-3 text-sm font-semibold"
+            placeholder="you@gmail.com"
+          />
+        </label>
+        {!authUser && (
+          <label>
+            <span className="font-hud text-[10px] text-[#16141a]/55">Password</span>
+            <div className="relative mt-2">
+              <input
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="field-paper w-full px-3 py-3 pr-11 text-sm font-semibold"
+                placeholder="8+ characters"
+                type={showPassword ? "text" : "password"}
+                autoComplete={authMode === "register" ? "new-password" : "current-password"}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((value) => !value)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-0 grid w-11 place-items-center text-[#16141a]/40 transition hover:text-[#16141a]"
+              >
+                <motion.span
+                  key={showPassword ? "hide" : "show"}
+                  initial={{ opacity: 0, scale: 0.7 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.15 }}
+                  className="grid place-items-center"
                 >
                   {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                </button>
-              </div>
-            </label>
-          )}
-          {!authUser && authMode === "register" && (
+                </motion.span>
+              </button>
+            </div>
+          </label>
+        )}
+        {!authUser && authMode === "register" && (
+          <label>
+            <span className="font-hud text-[10px] text-[#16141a]/55">Confirm password</span>
+            <div className="relative mt-2">
+              <input
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                className="field-paper w-full px-3 py-3 pr-11 text-sm font-semibold"
+                placeholder="Confirm password"
+                type={showConfirmPassword ? "text" : "password"}
+                autoComplete="new-password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((value) => !value)}
+                aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-0 grid w-11 place-items-center text-[#16141a]/40 transition hover:text-[#16141a]"
+              >
+                <motion.span
+                  key={showConfirmPassword ? "hide" : "show"}
+                  initial={{ opacity: 0, scale: 0.7 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.15 }}
+                  className="grid place-items-center"
+                >
+                  {showConfirmPassword ? (
+                    <EyeOff className="h-5 w-5" />
+                  ) : (
+                    <Eye className="h-5 w-5" />
+                  )}
+                </motion.span>
+              </button>
+            </div>
+          </label>
+        )}
+        {showProfileFields && (
+          <>
             <label>
-              <span className="text-sm font-black text-zinc-700">Confirm password</span>
-              <div className="relative mt-2">
-                <input
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  className="w-full rounded-md border border-zinc-200 bg-white px-3 py-3 pr-11 text-sm font-bold outline-none focus:border-zinc-950"
-                  placeholder="Confirm password"
-                  type={showConfirmPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword((value) => !value)}
-                  aria-label={showConfirmPassword ? "Hide password" : "Show password"}
-                  className="absolute inset-y-0 right-0 grid w-11 place-items-center text-zinc-400 transition hover:text-zinc-700"
-                >
-                  {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                </button>
-              </div>
+              <span className="font-hud text-[10px] text-[#16141a]/55">Model</span>
+              <select
+                value={profile.gender}
+                onChange={(event) =>
+                  setProfile({ ...profile, gender: event.target.value as Profile["gender"] })
+                }
+                className="field-paper mt-2 w-full px-3 py-3 text-sm font-semibold"
+              >
+                <option>Woman</option>
+                <option>Man</option>
+              </select>
             </label>
-          )}
-          {showProfileFields && (
-            <>
-              <label>
-                <span className="text-sm font-black text-zinc-700">Model</span>
-                <select
-                  value={profile.gender}
-                  onChange={(event) =>
-                    setProfile({ ...profile, gender: event.target.value as Profile["gender"] })
-                  }
-                  className="mt-2 w-full rounded-md border border-zinc-200 bg-white px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                >
-                  <option>Woman</option>
-                  <option>Man</option>
-                </select>
-              </label>
-              <label>
-                <span className="text-sm font-black text-zinc-700">Ethnicity</span>
-                <select
-                  value={profile.ethnicity}
-                  onChange={(event) =>
-                    setProfile({
-                      ...profile,
-                      ethnicity: event.target.value as Profile["ethnicity"],
-                    })
-                  }
-                  className="mt-2 w-full rounded-md border border-zinc-200 bg-white px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                >
-                  {ethnicities.map((ethnicity) => (
-                    <option key={ethnicity}>{ethnicity}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className="text-sm font-black text-zinc-700">Height</span>
-                <input
-                  value={profile.height}
-                  onChange={(event) => setProfile({ ...profile, height: event.target.value })}
-                  className="mt-2 w-full rounded-md border border-zinc-200 bg-white px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                />
-              </label>
-              <label>
-                <span className="text-sm font-black text-zinc-700">Weight</span>
-                <input
-                  value={profile.weight}
-                  onChange={(event) => setProfile({ ...profile, weight: event.target.value })}
-                  className="mt-2 w-full rounded-md border border-zinc-200 bg-white px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                />
-              </label>
-            </>
-          )}
-        </div>
-
-        {authMessage && (
-          <p className="mt-3 rounded-lg bg-white p-3 text-sm font-bold text-zinc-600">
-            {authMessage}
-          </p>
+            <label>
+              <span className="font-hud text-[10px] text-[#16141a]/55">Ethnicity</span>
+              <select
+                value={profile.ethnicity}
+                onChange={(event) =>
+                  setProfile({
+                    ...profile,
+                    ethnicity: event.target.value as Profile["ethnicity"],
+                  })
+                }
+                className="field-paper mt-2 w-full px-3 py-3 text-sm font-semibold"
+              >
+                {ethnicities.map((ethnicity) => (
+                  <option key={ethnicity}>{ethnicity}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="font-hud text-[10px] text-[#16141a]/55">Height</span>
+              <input
+                value={profile.height}
+                onChange={(event) => setProfile({ ...profile, height: event.target.value })}
+                className="field-paper mt-2 w-full px-3 py-3 text-sm font-semibold"
+              />
+            </label>
+            <label>
+              <span className="font-hud text-[10px] text-[#16141a]/55">Weight</span>
+              <input
+                value={profile.weight}
+                onChange={(event) => setProfile({ ...profile, weight: event.target.value })}
+                className="field-paper mt-2 w-full px-3 py-3 text-sm font-semibold"
+              />
+            </label>
+          </>
         )}
-
-        {!authUser && (
-          <button
-            onClick={onGoogleSignIn}
-            className="mt-4 flex w-full items-center justify-center gap-3 rounded-lg bg-white px-4 py-3 text-sm font-black text-zinc-800 shadow-sm ring-1 ring-zinc-200 active:translate-y-1 active:shadow-inner"
-          >
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-[#4285f4] text-white">
-              G
-            </span>
-            Continue with Google
-          </button>
-        )}
-
-        {authUser && (
-          <button
-            onClick={onSignOut}
-            className="mt-3 text-xs font-black text-zinc-500 underline-offset-4 hover:underline"
-          >
-            Login to a different profile or create a new profile
-          </button>
-        )}
-
-        {!authUser && (
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <button
-              onClick={handleForgotPassword}
-              className="text-xs font-black text-zinc-500 underline-offset-4 hover:underline"
-            >
-              Forgot password?
-            </button>
-            <button
-              onClick={onGuestEnter}
-              className="text-xs font-black text-zinc-400 underline-offset-4 hover:text-zinc-600 hover:underline"
-            >
-              Continue as guest
-            </button>
-          </div>
-        )}
-
-        {!authUser && (
-          <p className="mt-3 text-center text-xs font-bold text-zinc-500">
-            Guest sessions are temporary. Create an account to save outfits and generate 3D models.
-          </p>
-        )}
-
-        <button
-          onClick={handleEnterStudio}
-          disabled={isAuthWorking}
-          className="button-sheen mt-5 w-full rounded-md bg-zinc-950 px-4 py-4 text-sm font-black text-white shadow-lg active:translate-y-1 active:shadow-inner disabled:cursor-wait disabled:opacity-70"
-        >
-          {isAuthWorking ? "Working..." : "Enter studio"}
-        </button>
       </div>
-    </div>
+
+      {authMessage && (
+        <p className="mt-4 rounded-xl border border-[#16141a]/12 bg-white/70 p-3 text-sm font-semibold text-[#16141a]/75">
+          {authMessage}
+        </p>
+      )}
+
+      {!authUser && (
+        <button
+          onClick={onGoogleSignIn}
+          className="mt-5 flex w-full items-center justify-center gap-3 rounded-xl border border-[#16141a]/15 bg-white/75 px-4 py-3 text-sm font-bold text-[#16141a] transition hover:bg-white active:translate-y-px"
+        >
+          <span className="grid h-7 w-7 place-items-center rounded-full bg-[#4285f4] text-xs font-bold text-white">
+            G
+          </span>
+          Continue with Google
+        </button>
+      )}
+
+      {authUser && (
+        <button
+          onClick={onSignOut}
+          className="mt-4 text-xs font-bold text-[#16141a]/55 underline-offset-4 hover:underline"
+        >
+          Login to a different profile or create a new profile
+        </button>
+      )}
+
+      {!authUser && (
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <button
+            onClick={handleForgotPassword}
+            className="text-xs font-bold text-[#16141a]/55 underline-offset-4 hover:underline"
+          >
+            Forgot password?
+          </button>
+          <button
+            onClick={onGuestEnter}
+            className="text-xs font-bold text-[#16141a]/45 underline-offset-4 hover:text-[#16141a] hover:underline"
+          >
+            Continue as guest
+          </button>
+        </div>
+      )}
+
+      {!authUser && (
+        <p className="mt-4 text-center text-xs font-medium text-[#16141a]/50">
+          Guest sessions are temporary. Create an account to save outfits and generate 3D models.
+        </p>
+      )}
+
+      <button
+        onClick={handleEnterStudio}
+        disabled={isAuthWorking}
+        className="btn-ink button-sheen mt-6 w-full rounded-xl px-4 py-4 text-sm font-bold disabled:cursor-wait disabled:opacity-70"
+      >
+        {isAuthWorking ? "Working..." : "Enter studio"}
+      </button>
+    </ModalShell>
   );
 }
 
@@ -1291,79 +1338,90 @@ function SubscriptionModal({
   const copy = getUpgradeCopy(reason);
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-zinc-950/60 px-4 py-6 backdrop-blur-md">
-      <div className="max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-xl border border-white/20 bg-[#f7f8f3] p-5 shadow-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-black uppercase tracking-[0.22em] text-zinc-500">
-              Build your AI wardrobe
-            </p>
-            <h2 className="mt-2 text-3xl font-black tracking-normal">
-              {copy.headline}
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm font-bold leading-6 text-zinc-500">
-              {copy.subtext}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm font-black text-zinc-600 shadow-sm active:translate-y-1 active:shadow-inner"
+    <ModalShell
+      ariaLabel={copy.headline}
+      panelClassName="paper-panel max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-2xl p-6 sm:p-8"
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="font-hud text-[10px] text-[#16141a]/55">
+            Wardrobe—AI · Premium
+          </p>
+          <h2 className="font-display mt-3 max-w-md text-3xl italic leading-[1.02] tracking-tight sm:text-4xl">
+            {copy.headline}
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm font-medium leading-6 text-[#16141a]/60">
+            {copy.subtext}
+          </p>
+        </div>
+        <button
+          onClick={onClose}
+          className="flex-none rounded-xl border border-[#16141a]/15 bg-white/70 px-3 py-2 text-sm font-bold text-[#16141a]/70 transition hover:bg-white active:translate-y-px"
+        >
+          Maybe later
+        </button>
+      </div>
+
+      <div className="mt-6 grid gap-2 text-sm font-semibold text-[#16141a]/75 sm:grid-cols-2">
+        {[
+          "More daily outfit generations",
+          "Save outfits for later",
+          "Build a reusable wardrobe",
+          "Access outfit history and reuse clothing items",
+        ].map((perk, i) => (
+          <div
+            key={perk}
+            className="flex items-center gap-3 rounded-xl border border-[#16141a]/12 bg-white/65 p-3"
           >
-            Maybe later
+            <span className="font-hud text-[10px] text-[#16141a]/40">
+              0{i + 1}
+            </span>
+            {perk}
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl border border-[#16141a]/14 bg-white/70 p-5">
+          <p className="font-hud text-[10px] text-[#16141a]/50">Weekly</p>
+          <p className="font-display mt-2 text-4xl tracking-tight">
+            $4.99<span className="text-base italic text-[#16141a]/50">/week</span>
+          </p>
+          <p className="mt-1 text-sm font-medium text-[#16141a]/55">Flexible access</p>
+          <button
+            onClick={onStartWeekly}
+            className="mt-4 w-full rounded-xl border border-[#16141a]/18 bg-white px-4 py-3 text-sm font-bold text-[#16141a] transition hover:border-[#16141a]/40 active:translate-y-px"
+          >
+            Start Weekly
           </button>
         </div>
 
-        <div className="mt-5 grid gap-2 text-sm font-bold text-zinc-600 sm:grid-cols-2">
-          <div className="rounded-lg border border-zinc-200 bg-white p-3">
-            More daily outfit generations
+        <div className="relative overflow-hidden rounded-2xl border-2 border-[#16141a] bg-[#16141a] p-5 text-paper">
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-hud text-[10px] text-paper/55">Monthly</p>
+            <span className="font-hud rounded-full bg-volt px-3 py-1 text-[10px] text-ink">
+              Best value
+            </span>
           </div>
-          <div className="rounded-lg border border-zinc-200 bg-white p-3">
-            Save outfits for later
-          </div>
-          <div className="rounded-lg border border-zinc-200 bg-white p-3">
-            Build a reusable wardrobe
-          </div>
-          <div className="rounded-lg border border-zinc-200 bg-white p-3">
-            Access outfit history and reuse clothing items
-          </div>
+          <p className="font-display mt-2 text-4xl tracking-tight">
+            $17.99<span className="text-base italic text-paper/50">/month</span>
+          </p>
+          <p className="mt-1 text-sm font-medium text-paper/55">
+            Everything unlocked
+          </p>
+          <button
+            onClick={onStartMonthly}
+            className="btn-volt button-sheen mt-4 w-full rounded-xl px-4 py-3 text-sm font-bold"
+          >
+            Start Monthly
+          </button>
         </div>
-
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm">
-            <p className="text-sm font-black text-zinc-500">Weekly</p>
-            <p className="mt-2 text-3xl font-black">$4.99/week</p>
-            <p className="mt-1 text-sm font-bold text-zinc-500">Flexible access</p>
-            <button
-              onClick={onStartWeekly}
-              className="mt-4 w-full rounded-md border border-zinc-200 bg-white px-4 py-3 text-sm font-black text-zinc-800 shadow-sm active:translate-y-1 active:shadow-inner"
-            >
-              Start Weekly
-            </button>
-          </div>
-
-          <div className="rounded-xl border-2 border-emerald-500 bg-white p-4 shadow-xl shadow-emerald-500/10">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-black text-zinc-500">Monthly</p>
-              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-700">
-                Best value
-              </span>
-            </div>
-            <p className="mt-2 text-3xl font-black">$17.99/month</p>
-            <p className="mt-1 text-sm font-bold text-zinc-500">Best value</p>
-            <button
-              onClick={onStartMonthly}
-              className="button-sheen mt-4 w-full rounded-md bg-emerald-500 px-4 py-3 text-sm font-black text-zinc-950 shadow-lg shadow-emerald-500/20 active:translate-y-1 active:shadow-inner"
-            >
-              Start Monthly
-            </button>
-          </div>
-        </div>
-
-        <p className="mt-4 text-center text-xs font-black text-zinc-500">
-          You can still view today's generated outfit for free.
-        </p>
       </div>
-    </div>
+
+      <p className="mt-5 text-center text-xs font-medium text-[#16141a]/50">
+        You can still view today&apos;s generated outfit for free.
+      </p>
+    </ModalShell>
   );
 }
 
@@ -1673,6 +1731,8 @@ function InteractiveMannequin({
           ? "3D model format is not supported by the viewer."
           : "Loading generated 3D model…";
 
+  const isViewerLoading = hasGeneratedModel && status !== "loaded" && status !== "error" && status !== "unsupported";
+
   return (
     <div className="relative h-full min-h-0 overflow-hidden">
       <div className="absolute inset-0 studio-grid opacity-60" />
@@ -1701,7 +1761,23 @@ function InteractiveMannequin({
           </div>
         )}
       </div>
-      <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 w-[min(92%,720px)] -translate-x-1/2 rounded-full border border-white/12 bg-zinc-950/70 px-4 py-2 text-center text-xs font-black text-white/75 backdrop-blur">
+      {/* Loading veil: shimmer + volt scan while the GLB streams in, with a HUD
+          readout. Never blocks interaction once loaded. */}
+      {isViewerLoading && (
+        <div className="pointer-events-none absolute inset-0 z-10">
+          <div className="shimmer absolute inset-0 opacity-80" />
+          <div className="scanline" />
+          <div className="absolute inset-0 grid place-items-center px-6 text-center">
+            <div>
+              <p className="font-hud text-[10px] text-volt">3D Studio · Loading</p>
+              <p className="font-display mt-2 text-xl italic text-bone">
+                Preparing model preview
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+      <div className="font-hud pointer-events-none absolute bottom-5 left-1/2 z-20 w-[min(92%,720px)] -translate-x-1/2 rounded-full border border-[var(--line)] bg-ink/75 px-4 py-2 text-center text-[10px] normal-case tracking-normal text-bone/70 backdrop-blur">
         {caption}
       </div>
     </div>
@@ -1731,22 +1807,25 @@ function GalleryExpandControls({
   if (!canShowMore && !canShowLess) return null;
 
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+    <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
       {canShowMore && (
         <button
           aria-label={`Show more ${label}`}
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black text-zinc-700 transition hover:border-zinc-300 active:translate-y-px"
+          className="btn-ghost inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-bold"
           onClick={onShowMore}
           type="button"
         >
           <ChevronDown size={15} />
-          Show more ({total - visibleCount} hidden)
+          Show more
+          <span className="font-hud text-[10px] text-bone/45">
+            +{total - visibleCount}
+          </span>
         </button>
       )}
       {canShowLess && (
         <button
           aria-label={`Show fewer ${label}`}
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black text-zinc-700 transition hover:border-zinc-300 active:translate-y-px"
+          className="btn-ghost inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-bold"
           onClick={onShowLess}
           type="button"
         >
@@ -1778,6 +1857,8 @@ export default function Home() {
   const [profile, setProfile] = useState<Profile>(defaultProfile);
   const [showProfile, setShowProfile] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<ClothingCategory>("Top");
+  // Desktop drag-and-drop highlight for the per-category upload tiles (UI only).
+  const [dragOverCategory, setDragOverCategory] = useState<ClothingCategory | null>(null);
   // Up to 2 user-chosen direct FASHN references (item ids). Empty = auto-pick.
   const [directRefOverride, setDirectRefOverride] = useState<string[]>([]);
   const [closetItems, setClosetItems] = useState<OutfitItem[]>([]);
@@ -4247,30 +4328,29 @@ export default function Home() {
     const allModels = [...defaultAIModels, ...aiModels];
     const active = allModels.find((model) => model.id === activeAIModelId);
     return (
-      <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+      <div className="panel p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-              Model
-            </p>
-            <h2 className="font-display mt-1 text-2xl font-black tracking-tight">
+            <p className="font-hud text-[10px] text-volt">Casting · Model</p>
+            <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
               Who&apos;s wearing it?
             </h2>
           </div>
           <button
-            className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black text-zinc-700 transition hover:border-zinc-300 active:translate-y-px"
+            className="btn-ghost inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold"
             onClick={() => setActivePage("models")}
             type="button"
           >
-            Create your AI model →
+            Create your AI model
+            <ArrowUpRight size={14} />
           </button>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
-            className={`rounded-xl px-4 py-2 text-sm font-black transition active:translate-y-px ${
+            className={`rounded-full px-4 py-2 text-sm font-bold transition active:translate-y-px ${
               !active
-                ? "bg-zinc-950 text-white shadow-lg shadow-zinc-950/15"
-                : "border border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
+                ? "bg-bone text-ink shadow-lg shadow-black/30"
+                : "btn-ghost text-bone/75"
             }`}
             onClick={() => setActiveAIModelId("")}
             type="button"
@@ -4280,18 +4360,18 @@ export default function Home() {
           {allModels.map((model) => (
             <button
               key={model.id}
-              className={`rounded-xl px-4 py-2 text-sm font-black transition active:translate-y-px ${
+              className={`rounded-full px-4 py-2 text-sm font-bold transition active:translate-y-px ${
                 activeAIModelId === model.id
-                  ? "bg-zinc-950 text-white shadow-lg shadow-zinc-950/15"
-                  : "border border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
+                  ? "bg-bone text-ink shadow-lg shadow-black/30"
+                  : "btn-ghost text-bone/75"
               }`}
               onClick={() => setActiveAIModelId(model.id)}
               type="button"
             >
               {model.name}
               <span
-                className={`ml-2 text-[10px] font-black uppercase tracking-[0.12em] ${
-                  activeAIModelId === model.id ? "text-emerald-300" : "text-zinc-400"
+                className={`font-hud ml-2 text-[9px] ${
+                  activeAIModelId === model.id ? "text-ink/55" : "text-bone/35"
                 }`}
               >
                 {model.tag}
@@ -4299,7 +4379,7 @@ export default function Home() {
             </button>
           ))}
         </div>
-        <p className="mt-3 text-xs font-bold text-zinc-500">
+        <p className="mt-3 text-xs font-medium text-bone/45">
           {active
             ? `${active.name} — ${active.tag}. Optional studio details still override this model's settings.`
             : "Generations use your saved profile details. Optional studio details override them per look."}
@@ -4327,32 +4407,31 @@ export default function Home() {
         }
       });
     return (
-      <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+      <div className="panel p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-              My Closet
-            </p>
-            <h2 className="font-display mt-1 text-2xl font-black tracking-tight">
+            <p className="font-hud text-[10px] text-volt">Wardrobe · Rail</p>
+            <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
               Select from your closet
             </h2>
           </div>
           <button
-            className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black text-zinc-700 transition hover:border-zinc-300 active:translate-y-px"
+            className="btn-ghost inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold"
             onClick={() => setActivePage("closet")}
             type="button"
           >
             Open full closet
+            <ArrowUpRight size={14} />
           </button>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {(["All", ...clothingCategories] as ClosetPageFilter[]).map((filter) => (
             <button
               key={filter}
-              className={`rounded-full px-3 py-1.5 text-xs font-black transition active:translate-y-px ${
+              className={`font-hud rounded-full px-3 py-1.5 text-[10px] transition active:translate-y-px ${
                 closetStripFilter === filter
-                  ? "bg-zinc-950 text-white"
-                  : "border border-zinc-200 bg-white text-zinc-600 hover:border-zinc-300"
+                  ? "bg-volt text-ink"
+                  : "border border-[var(--line)] bg-ink-3 text-bone/55 hover:border-[var(--line-strong)] hover:text-bone"
               }`}
               onClick={() => setClosetStripFilter(filter)}
               type="button"
@@ -4363,43 +4442,47 @@ export default function Home() {
         </div>
         {strip.length ? (
           <div className="studio-tabs mt-4 flex snap-x gap-3 overflow-x-auto pb-2">
-            {strip.map((item) => {
+            {strip.map((item, index) => {
               const isSelected = options?.onSelect
                 ? ghostItem?.id === item.id
                 : outfit[item.category]?.id === item.id;
               return (
-                <button
+                <motion.button
                   key={item.id}
-                  className={`w-[124px] shrink-0 snap-start rounded-2xl border p-2 text-left transition active:translate-y-px ${
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3, delay: Math.min(index * 0.04, 0.3) }}
+                  whileTap={{ scale: 0.97 }}
+                  className={`editorial-card w-[124px] shrink-0 snap-start overflow-hidden rounded-2xl border p-2 text-left transition ${
                     isSelected
-                      ? "border-zinc-950 ring-1 ring-zinc-950"
-                      : "border-zinc-200 bg-white hover:border-zinc-300"
+                      ? "border-volt bg-ink-3 ring-1 ring-volt"
+                      : "border-[var(--line)] bg-ink-3 hover:border-[var(--line-strong)]"
                   }`}
                   onClick={() => selectItem(item)}
                   type="button"
                 >
-                  <img
-                    src={item.imageUrl}
-                    alt={item.name}
-                    className="aspect-square w-full rounded-xl object-cover"
-                  />
-                  <p className="mt-2 truncate text-xs font-black">{item.name}</p>
-                  <p className="text-[10px] font-black uppercase tracking-[0.12em] text-zinc-400">
-                    {item.category}
-                  </p>
+                  <div className="overflow-hidden rounded-xl bg-ink">
+                    <img
+                      src={item.imageUrl}
+                      alt={item.name}
+                      className="editorial-img aspect-square w-full object-cover"
+                    />
+                  </div>
+                  <p className="mt-2 truncate text-xs font-bold text-bone">{item.name}</p>
+                  <p className="font-hud text-[9px] text-bone/35">{item.category}</p>
                   <p
-                    className={`mt-1 text-[10px] font-black uppercase tracking-[0.12em] ${
-                      isSelected ? "text-emerald-700" : "text-zinc-300"
+                    className={`font-hud mt-1 text-[9px] ${
+                      isSelected ? "text-volt" : "text-bone/25"
                     }`}
                   >
                     {isSelected ? "Selected ✓" : "Tap to select"}
                   </p>
-                </button>
+                </motion.button>
               );
             })}
           </div>
         ) : (
-          <p className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-4 text-sm font-bold text-zinc-500">
+          <p className="well mt-4 border-dashed p-4 text-sm font-medium text-bone/50">
             {isGuest
               ? "No items yet — guest uploads stay on this device. Upload clothing above to get started."
               : "No closet items match this filter yet. Upload clothing above and it saves to your account."}
@@ -4415,32 +4498,34 @@ export default function Home() {
   function renderSavedOutfitsSection() {
     const visibleSaved = savedOutfits.slice(0, visibleSavedOutfitCount);
     return (
-      <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+      <div className="panel p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+            <p className="font-hud flex items-center gap-2 text-[10px] text-bone/50">
               Saved Outfits
-              <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-800">
+              <span className="font-hud rounded-full bg-volt px-2 py-0.5 text-[9px] text-ink">
                 Premium
               </span>
             </p>
-            <h2 className="font-display mt-1 text-2xl font-black tracking-tight">
+            <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
               Your saved compositions
             </h2>
           </div>
           {userIsPaid && savedOutfits.length > 0 && (
-            <p className="text-xs font-semibold text-zinc-500">
+            <p className="max-w-[260px] text-xs font-medium text-bone/45">
               Outfits keep their items, model, and notes — even after previews expire.
             </p>
           )}
         </div>
 
         {isGuest ? (
-          <div className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-6 text-center">
-            <Bookmark className="mx-auto text-emerald-700" size={22} />
-            <p className="mt-2 text-sm font-black">Create an account to save outfits.</p>
+          <div className="well mt-4 border-dashed p-6 text-center">
+            <Bookmark className="mx-auto text-volt" size={22} />
+            <p className="mt-2 text-sm font-bold text-bone">
+              Create an account to save outfits.
+            </p>
             <button
-              className="mt-3 rounded-xl bg-zinc-950 px-4 py-2.5 text-sm font-black text-white transition active:translate-y-px"
+              className="btn-bone mt-3 rounded-xl px-4 py-2.5 text-sm font-bold"
               onClick={() => {
                 setAuthInitialMode("register");
                 setShowProfile(true);
@@ -4451,15 +4536,17 @@ export default function Home() {
             </button>
           </div>
         ) : !userIsPaid ? (
-          <div className="mt-4 rounded-2xl border border-emerald-200 bg-[#f3faf5] p-6 text-center">
-            <Bookmark className="mx-auto text-emerald-700" size={22} />
-            <p className="mt-2 text-sm font-black">Saved Outfits is a Premium feature.</p>
-            <p className="mx-auto mt-1 max-w-md text-sm font-semibold leading-6 text-zinc-600">
+          <div className="relative mt-4 overflow-hidden rounded-2xl border border-volt/25 bg-gradient-to-br from-volt/10 via-transparent to-transparent p-6 text-center">
+            <Lock className="mx-auto text-volt" size={22} />
+            <p className="mt-2 text-sm font-bold text-bone">
+              Saved Outfits is a Premium feature.
+            </p>
+            <p className="mx-auto mt-1 max-w-md text-sm font-medium leading-6 text-bone/55">
               Save generated looks with the exact closet items, model settings, and style
               notes used to create them.
             </p>
             <button
-              className="button-sheen mt-3 rounded-xl bg-zinc-950 px-4 py-2.5 text-sm font-black text-white transition active:translate-y-px"
+              className="btn-volt button-sheen mt-4 rounded-xl px-5 py-2.5 text-sm font-bold"
               onClick={() => openUpgradeModal("saved_outfits")}
               type="button"
             >
@@ -4467,130 +4554,131 @@ export default function Home() {
             </button>
           </div>
         ) : savedOutfits.length === 0 ? (
-          <div className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-6 text-center">
-            <Bookmark className="mx-auto text-emerald-700" size={22} />
-            <p className="mt-2 text-sm font-black">No saved outfits yet.</p>
-            <p className="mx-auto mt-1 max-w-md text-sm font-semibold leading-6 text-zinc-500">
+          <div className="well mt-4 border-dashed p-6 text-center">
+            <Bookmark className="mx-auto text-volt" size={22} />
+            <p className="mt-2 text-sm font-bold text-bone">No saved outfits yet.</p>
+            <p className="mx-auto mt-1 max-w-md text-sm font-medium leading-6 text-bone/50">
               Generate a look, then tap “Save Outfit” to keep its closet items, model,
               and style notes together.
             </p>
           </div>
         ) : (
           <>
-            <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {visibleSaved.map((saved) => {
+            <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {visibleSaved.map((saved, index) => {
                 const previewOk =
                   isRenderableImageUrl(saved.previewImageUrl) &&
                   !brokenSavedPreviewIds.has(saved.id);
                 return (
-                  <article
-                    key={saved.id}
-                    className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#f7faf6]"
-                  >
-                    {previewOk ? (
-                      <img
-                        src={saved.previewImageUrl}
-                        alt={saved.name}
-                        className="aspect-[4/5] w-full object-cover"
-                        onError={() =>
-                          setBrokenSavedPreviewIds((prev) => {
-                            const next = new Set(prev);
-                            next.add(saved.id);
-                            return next;
-                          })
-                        }
-                      />
-                    ) : (
-                      <div className="grid aspect-[4/5] w-full place-items-center bg-zinc-950 px-4 text-center">
+                  <Reveal key={saved.id} index={index}>
+                    <article className="editorial-card overflow-hidden rounded-2xl border border-[var(--line)] bg-ink-3">
+                      <div className="overflow-hidden bg-ink">
+                        {previewOk ? (
+                          <img
+                            src={saved.previewImageUrl}
+                            alt={saved.name}
+                            className="editorial-img aspect-[4/5] w-full object-cover"
+                            onError={() =>
+                              setBrokenSavedPreviewIds((prev) => {
+                                const next = new Set(prev);
+                                next.add(saved.id);
+                                return next;
+                              })
+                            }
+                          />
+                        ) : (
+                          <div className="grid aspect-[4/5] w-full place-items-center px-4 text-center">
+                            <div>
+                              <Bookmark className="mx-auto text-volt" size={22} />
+                              <p className="mt-2 text-sm font-bold text-bone">
+                                Preview expired
+                              </p>
+                              <p className="mt-1 text-xs font-medium text-bone/50">
+                                Outfit items are still saved — use it to regenerate.
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      <div className="space-y-3 p-4">
                         <div>
-                          <Bookmark className="mx-auto text-emerald-400" size={22} />
-                          <p className="mt-2 text-sm font-black text-white">
-                            Preview expired
+                          <p className="text-sm font-bold text-bone">{saved.name}</p>
+                          <p className="font-hud mt-0.5 text-[9px] text-bone/40">
+                            {saved.modelName || "Profile defaults"} ·{" "}
+                            {new Date(saved.createdAt).toLocaleDateString()}
                           </p>
-                          <p className="mt-1 text-xs font-semibold text-white/60">
-                            Outfit items are still saved — use it to regenerate.
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                    <div className="space-y-3 p-4">
-                      <div>
-                        <p className="text-sm font-black">{saved.name}</p>
-                        <p className="text-xs font-bold text-zinc-500">
-                          Model: {saved.modelName || "Profile defaults"} ·{" "}
-                          {new Date(saved.createdAt).toLocaleDateString()}
-                        </p>
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {saved.items.length ? (
-                            saved.items.map((ref) => (
-                              <span
-                                key={ref.id}
-                                className="rounded-full bg-white px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-zinc-600"
-                              >
-                                {ref.category}
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {saved.items.length ? (
+                              saved.items.map((ref) => (
+                                <span
+                                  key={ref.id}
+                                  className="font-hud rounded-full border border-[var(--line)] bg-ink-4 px-2.5 py-1 text-[9px] text-bone/60"
+                                >
+                                  {ref.category}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-[11px] font-medium text-bone/35">
+                                No closet items recorded
                               </span>
-                            ))
-                          ) : (
-                            <span className="text-[11px] font-bold text-zinc-400">
-                              No closet items recorded
-                            </span>
-                          )}
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          className="btn-bone w-full rounded-xl px-4 py-2.5 text-sm font-bold"
+                          onClick={() => applySavedOutfit(saved)}
+                          type="button"
+                        >
+                          Use Outfit
+                        </button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            className="btn-ghost inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold disabled:opacity-40"
+                            disabled={!previewOk}
+                            onClick={() => openLookPreview(savedOutfitToLook(saved))}
+                            type="button"
+                          >
+                            <Eye size={14} />
+                            View 2D Model
+                          </button>
+                          <button
+                            className="btn-ghost inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold disabled:opacity-40"
+                            disabled={!previewOk}
+                            onClick={() =>
+                              void shareAsset({
+                                id: saved.source2DResultId || saved.id,
+                                kind: "2d",
+                                imageUrl: saved.previewImageUrl,
+                              })
+                            }
+                            type="button"
+                          >
+                            <Share2 size={14} />
+                            Share
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            className="btn-ghost inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold disabled:opacity-40"
+                            disabled={!previewOk || isGenerating3D}
+                            onClick={() => void generate3DModel(savedOutfitToLook(saved))}
+                            type="button"
+                          >
+                            <Box size={14} />
+                            Generate 3D
+                          </button>
+                          <button
+                            className="btn-ghost inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-danger"
+                            onClick={() => deleteSavedOutfit(saved.id)}
+                            type="button"
+                          >
+                            <Trash2 size={14} />
+                            Remove
+                          </button>
                         </div>
                       </div>
-                      <button
-                        className="w-full rounded-xl bg-zinc-950 px-4 py-2.5 text-sm font-black text-white transition hover:bg-zinc-800 active:translate-y-px"
-                        onClick={() => applySavedOutfit(saved)}
-                        type="button"
-                      >
-                        Use Outfit
-                      </button>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px disabled:opacity-50"
-                          disabled={!previewOk}
-                          onClick={() => openLookPreview(savedOutfitToLook(saved))}
-                          type="button"
-                        >
-                          <Eye size={14} />
-                          View 2D Model
-                        </button>
-                        <button
-                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px disabled:opacity-50"
-                          disabled={!previewOk}
-                          onClick={() =>
-                            void shareAsset({
-                              id: saved.source2DResultId || saved.id,
-                              kind: "2d",
-                              imageUrl: saved.previewImageUrl,
-                            })
-                          }
-                          type="button"
-                        >
-                          <Share2 size={14} />
-                          Share
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px disabled:opacity-50"
-                          disabled={!previewOk || isGenerating3D}
-                          onClick={() => void generate3DModel(savedOutfitToLook(saved))}
-                          type="button"
-                        >
-                          <Box size={14} />
-                          Generate 3D
-                        </button>
-                        <button
-                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-red-700 transition active:translate-y-px"
-                          onClick={() => deleteSavedOutfit(saved.id)}
-                          type="button"
-                        >
-                          <Trash2 size={14} />
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  </article>
+                    </article>
+                  </Reveal>
                 );
               })}
             </div>
@@ -4610,25 +4698,7 @@ export default function Home() {
   }
 
   function renderStatusBadge(status: ThreeDJob["status"]) {
-    const labelMap: Record<ThreeDJob["status"], string> = {
-      completed: "Ready",
-      failed: "Failed",
-      generating: "Generating base model",
-      queued: "Queued",
-      texturing: "Texturing model",
-    };
-    const styles =
-      status === "completed"
-        ? "bg-emerald-100 text-emerald-800"
-        : status === "failed"
-          ? "bg-rose-100 text-rose-800"
-          : "bg-zinc-950 text-white";
-
-    return (
-      <span className={`rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] ${styles}`}>
-        {labelMap[status]}
-      </span>
-    );
+    return <StatusChip status={status} />;
   }
 
   const planLabel = isPremium ? "Pro" : "Free";
@@ -4636,7 +4706,11 @@ export default function Home() {
   const active3DModelUrl = selected3DJob?.modelUrl || "";
 
   return (
-    <main className="min-h-screen bg-[#eef2ee] text-zinc-950">
+    <main className="relative min-h-screen bg-ink text-bone">
+      {/* Studio atmosphere: key light + vignette behind everything, film grain
+          above everything. Both are pointer-events-none and purely visual. */}
+      <div className="atelier-stagelight" aria-hidden />
+      <div className="atelier-grain" aria-hidden />
       <CenterToast toast={toast} onDismiss={hideToast} />
       {imagePreview && (
         <ImagePreviewModal
@@ -4690,44 +4764,55 @@ export default function Home() {
           generate3DBusy={isGenerating3D}
         />
       )}
-      {showProfile && (
-        <ProfileModal
-          authUser={authUser}
-          onEmailAuth={signInOrRegisterWithEmail}
-          onForgotPassword={sendPasswordReset}
-          onGuestEnter={enterAsGuest}
-          onGoogleSignIn={signInWithGoogle}
-          onSignOut={signOut}
-          profile={profile}
-          setProfile={setProfile}
-          onClose={saveProfile}
-          initialMode={authInitialMode}
-        />
-      )}
-      {upgradeReason && (
-        <SubscriptionModal
-          onClose={closeUpgradeModal}
-          onStartMonthly={handleStartMonthlySubscription}
-          onStartWeekly={handleStartWeeklySubscription}
-          reason={upgradeReason}
-        />
-      )}
-      {showWelcomeOffer && !isPremium && (
-        <div className="fixed inset-0 z-[55] grid place-items-center overflow-y-auto bg-zinc-950/60 px-4 py-8 backdrop-blur-md">
-          <div className="w-full max-w-lg rounded-2xl border border-white/20 bg-[#f7f8f3] p-6 shadow-2xl">
-            <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-700">
-              Wardrobe AI
-            </p>
-            <h2 className="mt-2 text-3xl font-black tracking-tight">
-              {welcomeName ? `Welcome, ${welcomeName} — your account is ready.` : "Welcome to Wardrobe AI"}
+      <AnimatePresence>
+        {showProfile && (
+          <ProfileModal
+            key="profile-modal"
+            authUser={authUser}
+            onEmailAuth={signInOrRegisterWithEmail}
+            onForgotPassword={sendPasswordReset}
+            onGuestEnter={enterAsGuest}
+            onGoogleSignIn={signInWithGoogle}
+            onSignOut={signOut}
+            profile={profile}
+            setProfile={setProfile}
+            onClose={saveProfile}
+            initialMode={authInitialMode}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {upgradeReason && (
+          <SubscriptionModal
+            key="upgrade-modal"
+            onClose={closeUpgradeModal}
+            onStartMonthly={handleStartMonthlySubscription}
+            onStartWeekly={handleStartWeeklySubscription}
+            reason={upgradeReason}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {showWelcomeOffer && !isPremium && (
+          <ModalShell
+            key="welcome-offer"
+            ariaLabel="Welcome to Wardrobe AI"
+            zIndexClassName="z-[55]"
+            panelClassName="paper-panel w-full max-w-lg rounded-2xl p-6 sm:p-8"
+          >
+            <p className="font-hud text-[10px] text-[#16141a]/55">Wardrobe—AI</p>
+            <h2 className="font-display mt-3 text-3xl italic leading-[1.02] tracking-tight sm:text-4xl">
+              {welcomeName
+                ? `Welcome, ${welcomeName} — your account is ready.`
+                : "Welcome to Wardrobe AI"}
             </h2>
-            <p className="mt-3 text-sm font-bold leading-6 text-zinc-600">
+            <p className="mt-3 text-sm font-medium leading-6 text-[#16141a]/65">
               Your account is ready. You can now save outfits, build your virtual closet, and keep
               your generated looks.
             </p>
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-white p-4">
-              <p className="text-sm font-black text-zinc-900">Want more from your wardrobe?</p>
-              <p className="mt-1 text-sm font-bold leading-6 text-zinc-600">
+            <div className="mt-4 rounded-xl border border-[#16141a]/14 bg-white/70 p-4">
+              <p className="text-sm font-bold text-[#16141a]">Want more from your wardrobe?</p>
+              <p className="mt-1 text-sm font-medium leading-6 text-[#16141a]/60">
                 Upgrade to Premium to unlock more generations, unlimited closet storage, faster
                 outfit creation, and 3D model tools.
               </p>
@@ -4740,7 +4825,7 @@ export default function Home() {
                   setShowWelcomeOffer(false);
                   openUpgradeModal("wardrobe_history");
                 }}
-                className="button-sheen flex-1 rounded-lg bg-zinc-950 px-4 py-3 text-sm font-black text-white shadow-lg active:translate-y-1 active:shadow-inner"
+                className="btn-ink button-sheen flex-1 rounded-xl px-4 py-3 text-sm font-bold"
               >
                 Explore Premium
               </button>
@@ -4750,24 +4835,29 @@ export default function Home() {
                   markWelcomeOfferSeen(authUser);
                   setShowWelcomeOffer(false);
                 }}
-                className="flex-1 rounded-lg border border-zinc-300 bg-white px-4 py-3 text-sm font-black text-zinc-700 active:translate-y-1 active:shadow-inner"
+                className="flex-1 rounded-xl border border-[#16141a]/18 bg-white/70 px-4 py-3 text-sm font-bold text-[#16141a] transition hover:bg-white active:translate-y-px"
               >
                 Start creating
               </button>
             </div>
-          </div>
-        </div>
-      )}
-      {showGuest3DGate && (
-        <div className="fixed inset-0 z-[55] grid place-items-center overflow-y-auto bg-zinc-950/60 px-4 py-8 backdrop-blur-md">
-          <div className="w-full max-w-md rounded-2xl border border-white/20 bg-[#f7f8f3] p-6 shadow-2xl">
-            <div className="grid h-11 w-11 place-items-center rounded-xl bg-zinc-950 text-white">
+          </ModalShell>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {showGuest3DGate && (
+          <ModalShell
+            key="guest-3d-gate"
+            ariaLabel="Create an account to generate 3D models"
+            zIndexClassName="z-[55]"
+            panelClassName="paper-panel w-full max-w-md rounded-2xl p-6 sm:p-8"
+          >
+            <div className="grid h-11 w-11 place-items-center rounded-full bg-[#16141a] text-paper">
               <Box className="h-5 w-5" />
             </div>
-            <h2 className="mt-4 text-2xl font-black tracking-tight">
+            <h2 className="font-display mt-4 text-3xl italic leading-[1.02] tracking-tight">
               Create an account to generate 3D models
             </h2>
-            <p className="mt-2 text-sm font-bold leading-6 text-zinc-600">
+            <p className="mt-3 text-sm font-medium leading-6 text-[#16141a]/65">
               3D model generation is available for registered users. Sign up to save your outfits,
               generate 3D models, and build your virtual wardrobe.
             </p>
@@ -4779,7 +4869,7 @@ export default function Home() {
                   setAuthInitialMode("register");
                   setShowProfile(true);
                 }}
-                className="button-sheen w-full rounded-lg bg-zinc-950 px-4 py-3 text-sm font-black text-white shadow-lg active:translate-y-1 active:shadow-inner"
+                className="btn-ink button-sheen w-full rounded-xl px-4 py-3 text-sm font-bold"
               >
                 Create free account
               </button>
@@ -4790,39 +4880,40 @@ export default function Home() {
                   setAuthInitialMode("signin");
                   setShowProfile(true);
                 }}
-                className="w-full rounded-lg border border-zinc-300 bg-white px-4 py-3 text-sm font-black text-zinc-700 active:translate-y-1 active:shadow-inner"
+                className="w-full rounded-xl border border-[#16141a]/18 bg-white/70 px-4 py-3 text-sm font-bold text-[#16141a] transition hover:bg-white active:translate-y-px"
               >
                 Sign in
               </button>
               <button
                 type="button"
                 onClick={() => setShowGuest3DGate(false)}
-                className="w-full rounded-lg px-4 py-2 text-xs font-black text-zinc-500 underline-offset-4 hover:underline"
+                className="w-full rounded-xl px-4 py-2 text-xs font-bold text-[#16141a]/55 underline-offset-4 hover:underline"
               >
                 Maybe later
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </ModalShell>
+        )}
+      </AnimatePresence>
       {notifications.length > 0 && (
         <div className="fixed right-4 top-4 z-[60] w-[min(92vw,360px)] space-y-2">
           {notifications.slice(0, 3).map((notification) => (
-            <div
+            <motion.div
               key={notification.id}
-              className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-2xl shadow-zinc-950/15"
+              initial={{ opacity: 0, x: 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ type: "spring", stiffness: 380, damping: 32 }}
+              className="rounded-2xl border border-[var(--line-strong)] bg-ink-3/95 p-4 shadow-2xl shadow-black/60 backdrop-blur-md"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">
-                    Wardrobe AI
-                  </p>
-                  <p className="mt-1 text-sm font-black text-zinc-900">
+                  <p className="font-hud text-[10px] text-volt">Wardrobe—AI</p>
+                  <p className="mt-1 text-sm font-bold text-bone">
                     {notification.text}
                   </p>
                 </div>
                 <button
-                  className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs font-black text-zinc-500"
+                  className="btn-ghost rounded-lg px-2 py-1 text-xs font-bold text-bone/60"
                   onClick={() =>
                     setNotifications((current) =>
                       current.filter((item) => item.id !== notification.id)
@@ -4833,50 +4924,108 @@ export default function Home() {
                   Close
                 </button>
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
       )}
 
-      <div className="mx-auto flex min-h-screen max-w-[1540px] flex-col px-4 py-4 sm:px-5">
-        <header className="sticky top-0 z-30 mb-5 rounded-2xl border border-zinc-200 bg-[#f7faf6]/92 px-4 py-3 shadow-sm backdrop-blur-xl">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              className="flex items-center gap-3 text-left"
-              onClick={() => setActivePage("tryon")}
-              type="button"
-            >
-              <span className="grid h-11 w-11 place-items-center rounded-xl bg-zinc-950 text-lg font-black text-white shadow-lg shadow-zinc-950/15">
-                W
-              </span>
-              <span>
-                <span className="block text-[11px] font-black uppercase tracking-[0.32em] text-zinc-500">
-                  AI Fashion Studio
+      <div className="relative z-10 flex min-h-screen flex-col">
+        <header className="glass-bar sticky top-0 z-30">
+          <div className="mx-auto w-full max-w-[1540px] px-4 pt-[max(0.65rem,env(safe-area-inset-top))] sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-2.5">
+              <button
+                className="flex items-baseline gap-2.5 text-left"
+                onClick={() => setActivePage("tryon")}
+                type="button"
+              >
+                <span className="font-display text-[26px] italic leading-none tracking-tight text-bone sm:text-[30px]">
+                  Wardrobe
                 </span>
-                <span className="font-display block text-2xl font-black tracking-tight sm:text-3xl">
-                  Wardrobe AI
-                </span>
-              </span>
-            </button>
+                <span className="font-hud text-[10px] text-volt">—AI · Studio</span>
+              </button>
 
-            <nav className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
-              <div className="studio-tabs -mx-1 flex max-w-full snap-x items-center gap-2 overflow-x-auto px-1 py-1">
-                {(
-                  [
-                    ["tryon", "Try-On Studio"],
-                    ["product", "Product to Model"],
-                    ["ghost", "Ghost Mannequin"],
-                    ["models", "AI Models"],
-                    ["studio3d", "3D Studio"],
-                    ["closet", "Closet"],
-                  ] as Array<[AppPage, string]>
-                ).map(([page, label]) => (
+              <div className="flex items-center gap-2">
+                {isGuest ? (
+                  <>
+                    <span className="font-hud hidden rounded-full border border-warn/40 bg-warn/10 px-3 py-1.5 text-[10px] text-warn md:inline">
+                      Guest session
+                    </span>
+                    <button
+                      className="btn-bone rounded-full px-4 py-2 text-xs font-bold"
+                      onClick={() => setShowProfile(true)}
+                      type="button"
+                    >
+                      Create account to save
+                    </button>
+                  </>
+                ) : (
+                  <span className="font-hud hidden rounded-full border border-volt/30 bg-volt/10 px-3 py-1.5 text-[10px] normal-case tracking-normal text-volt md:inline">
+                    {welcomeGreeting(welcomeName)}
+                  </span>
+                )}
+                <button
+                  className="btn-ghost hidden max-w-[210px] truncate rounded-full px-4 py-2 text-xs font-bold sm:block"
+                  onClick={() => setShowProfile(true)}
+                  type="button"
+                >
+                  {accountEmail}
+                </button>
+                <button
+                  aria-label="Settings"
+                  className={`grid h-10 w-10 place-items-center rounded-full border transition active:translate-y-px ${
+                    activePage === "settings"
+                      ? "border-bone bg-bone text-ink"
+                      : "border-[var(--line)] bg-ink-3 text-bone/70 hover:border-[var(--line-strong)] hover:text-bone"
+                  }`}
+                  onClick={() => setActivePage("settings")}
+                  type="button"
+                >
+                  <Settings size={16} />
+                </button>
+                {authUser ? (
+                  <button
+                    className="btn-bone grid h-10 w-10 place-items-center rounded-full"
+                    onClick={signOut}
+                    type="button"
+                    aria-label="Sign out"
+                  >
+                    <LogOut size={15} />
+                  </button>
+                ) : (
+                  <button
+                    className="btn-bone grid h-10 w-10 place-items-center rounded-full"
+                    onClick={() => setShowProfile(true)}
+                    type="button"
+                    aria-label="Sign in"
+                  >
+                    <LogIn size={15} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Studio rail — numbered like a campaign call sheet. The active pill
+                slides between tabs via a shared layoutId. */}
+            <nav
+              aria-label="Studios"
+              className="studio-tabs -mx-1 flex snap-x items-center gap-1.5 overflow-x-auto px-1 pb-3"
+            >
+              {(
+                [
+                  ["tryon", "01", "Try-On Studio"],
+                  ["product", "02", "Product to Model"],
+                  ["ghost", "03", "Ghost Mannequin"],
+                  ["models", "04", "AI Models"],
+                  ["studio3d", "05", "3D Studio"],
+                  ["closet", "06", "Closet"],
+                ] as Array<[AppPage, string, string]>
+              ).map(([page, indexLabel, label]) => {
+                const isActive = activePage === page;
+                return (
                   <button
                     key={page}
-                    className={`relative shrink-0 snap-start whitespace-nowrap rounded-xl px-4 py-2 text-sm font-black transition active:translate-y-px ${
-                      activePage === page
-                        ? "bg-zinc-950 text-white shadow-lg shadow-zinc-950/15"
-                        : "border border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50"
+                    className={`relative shrink-0 snap-start whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition active:translate-y-px ${
+                      isActive ? "text-ink" : "text-bone/55 hover:text-bone"
                     }`}
                     onClick={() => {
                       setActivePage(page);
@@ -4884,78 +5033,38 @@ export default function Home() {
                     }}
                     type="button"
                   >
-                    {label}
+                    {isActive && (
+                      <motion.span
+                        layoutId="studio-tab-pill"
+                        className="absolute inset-0 rounded-full bg-bone"
+                        transition={{ type: "spring", stiffness: 480, damping: 40 }}
+                      />
+                    )}
+                    <span className="relative z-10 flex items-center gap-2">
+                      <span
+                        className={`font-hud text-[9px] ${
+                          isActive ? "text-ink/45" : "text-volt/70"
+                        }`}
+                      >
+                        {indexLabel}
+                      </span>
+                      {label}
+                    </span>
                     {page === "studio3d" && unread3DCount > 0 && (
-                      <span className="absolute -right-2 -top-2 grid h-5 min-w-5 place-items-center rounded-full bg-emerald-500 px-1 text-[10px] font-black text-zinc-950">
+                      <span className="absolute -right-1 -top-1 z-20 grid h-5 min-w-5 place-items-center rounded-full bg-volt px-1 text-[10px] font-bold text-ink">
                         {unread3DCount}
                       </span>
                     )}
                   </button>
-                ))}
-              </div>
-              <button
-                aria-label="Settings"
-                className={`grid h-10 w-10 place-items-center rounded-xl border transition active:translate-y-px ${
-                  activePage === "settings"
-                    ? "border-zinc-950 bg-zinc-950 text-white"
-                    : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
-                }`}
-                onClick={() => setActivePage("settings")}
-                type="button"
-              >
-                <Settings size={18} />
-              </button>
-              {isGuest ? (
-                <>
-                  <span className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-black uppercase tracking-wide text-amber-700">
-                    Guest session
-                  </span>
-                  <button
-                    className="rounded-xl bg-zinc-950 px-4 py-2 text-sm font-black text-white transition active:translate-y-px"
-                    onClick={() => setShowProfile(true)}
-                    type="button"
-                  >
-                    Create account to save
-                  </button>
-                </>
-              ) : (
-                <span className="hidden rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-800 sm:inline">
-                  {welcomeGreeting(welcomeName)}
-                </span>
-              )}
-              <button
-                className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black text-zinc-700 transition hover:border-zinc-300 active:translate-y-px"
-                onClick={() => setShowProfile(true)}
-                type="button"
-              >
-                {accountEmail}
-              </button>
-              {authUser ? (
-                <button
-                  className="grid h-10 w-10 place-items-center rounded-xl bg-zinc-950 text-white transition active:translate-y-px"
-                  onClick={signOut}
-                  type="button"
-                  aria-label="Sign out"
-                >
-                  <LogOut size={17} />
-                </button>
-              ) : (
-                <button
-                  className="grid h-10 w-10 place-items-center rounded-xl bg-zinc-950 text-white transition active:translate-y-px"
-                  onClick={() => setShowProfile(true)}
-                  type="button"
-                  aria-label="Sign in"
-                >
-                  <LogIn size={17} />
-                </button>
-              )}
+                );
+              })}
             </nav>
           </div>
         </header>
 
-        {isGuest &&
-          activePage !== "settings" && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-800">
+        {isGuest && activePage !== "settings" && (
+          <div className="mx-auto w-full max-w-[1540px] px-4 pt-4 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn/30 bg-warn/[0.06] px-4 py-3 text-sm font-medium text-warn">
               <span>
                 {activePage === "closet" &&
                   "Guest uploads are temporary and won’t be saved. Create an account to build your permanent closet."}
@@ -4970,59 +5079,105 @@ export default function Home() {
               <button
                 onClick={() => setShowProfile(true)}
                 type="button"
-                className="rounded-lg bg-zinc-950 px-3 py-1.5 text-xs font-black text-white"
+                className="btn-bone rounded-full px-3.5 py-1.5 text-xs font-bold"
               >
                 Create account
               </button>
             </div>
-          )}
+          </div>
+        )}
+
+        <div className="mx-auto flex w-full max-w-[1540px] flex-1 flex-col px-4 pb-24 pt-5 sm:px-6">
+        <AnimatePresence mode="wait" initial={false}>
+        <AnimatedPage key={activePage} className="flex flex-1 flex-col">
 
         {FASHN_STUDIO_PAGES.includes(activePage) && (
-          <section className="grid flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <section className="grid flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
             <div className="space-y-5">
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <p className="text-xs font-black uppercase tracking-[0.28em] text-emerald-700">
-                      {activePage === "tryon" ? "AI Try-On Studio" : "Product to Model"}
-                    </p>
-                    <h1 className="font-display mt-2 text-4xl font-black tracking-tight">
+              {/* Cinematic studio hero */}
+              <div className="panel relative overflow-hidden p-6 sm:p-8">
+                <div
+                  className="pointer-events-none absolute -right-28 -top-28 h-80 w-80 rounded-full bg-volt/[0.07] blur-3xl"
+                  aria-hidden
+                />
+                <div className="relative flex flex-wrap items-start justify-between gap-5">
+                  <div className="min-w-0">
+                    <p className="font-hud text-[10px] text-volt">
                       {activePage === "tryon"
-                        ? "Try outfits on your AI model."
-                        : "Turn product photos into model shots."}
+                        ? "Studio 01 — AI Try-On"
+                        : "Studio 02 — Product to Model"}
+                    </p>
+                    <h1 className="font-display mt-3 text-[42px] italic leading-[0.94] tracking-tight text-bone sm:text-6xl">
+                      {activePage === "tryon" ? (
+                        <>
+                          Dress your
+                          <br />
+                          AI model.
+                        </>
+                      ) : (
+                        <>
+                          Product, meet
+                          <br />
+                          your model.
+                        </>
+                      )}
                     </h1>
-                    <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-zinc-600">
+                    <p className="mt-4 max-w-2xl text-sm font-medium leading-6 text-bone/55">
                       {activePage === "tryon"
                         ? "Pick a model, build an outfit from your closet, and generate a realistic try-on preview. Finished looks can move straight into the 3D studio."
                         : "Use your clothing references and style notes to generate a realistic editorial model shot. Extra selected items are included through prompt guidance."}
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-zinc-200 bg-[#f4f7f2] px-4 py-3 text-sm font-black">
+                  <div className="well px-4 py-3 text-sm font-bold text-bone">
                     {planLabel} plan
-                    <span className="block text-xs font-bold text-zinc-500">
+                    <span className="font-hud mt-1 block text-[9px] text-bone/45">
                       {isPremium ? "Unlimited 2D looks" : "3 free 2D looks daily"}
                     </span>
                   </div>
                 </div>
+                <div className="relative mt-6 border-t border-[var(--line)] pt-3">
+                  <Ticker
+                    items={[
+                      "AI Try-On",
+                      "Product to Model",
+                      "Ghost Mannequin",
+                      "AI Models",
+                      "3D Studio",
+                      "Wardrobe—AI",
+                    ]}
+                  />
+                </div>
                 {activePage === "tryon" && (
-                  <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="relative mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                     {(
                       [
-                        ["product", "Product to Model", "Editorial product shots"],
-                        ["ghost", "Ghost Mannequin", "Clean ecommerce images"],
-                        ["models", "AI Models", "Create reusable models"],
-                        ["studio3d", "3D Studio", "Looks become 3D models"],
-                      ] as Array<[AppPage, string, string]>
-                    ).map(([page, label, blurb]) => (
-                      <button
-                        key={page}
-                        className="rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 text-left transition hover:border-zinc-400 active:translate-y-px"
-                        onClick={() => setActivePage(page)}
-                        type="button"
-                      >
-                        <span className="block text-sm font-black">{label}</span>
-                        <span className="block text-xs font-bold text-zinc-500">{blurb}</span>
-                      </button>
+                        ["product", "02", "Product to Model", "Editorial product shots"],
+                        ["ghost", "03", "Ghost Mannequin", "Clean ecommerce images"],
+                        ["models", "04", "AI Models", "Create reusable models"],
+                        ["studio3d", "05", "3D Studio", "Looks become 3D models"],
+                      ] as Array<[AppPage, string, string, string]>
+                    ).map(([page, num, label, blurb], i) => (
+                      <Reveal key={page} index={i} delayBase={0.12}>
+                        <button
+                          className="group w-full rounded-2xl border border-[var(--line)] bg-ink-3 px-4 py-3 text-left transition hover:border-volt/50 active:translate-y-px"
+                          onClick={() => setActivePage(page)}
+                          type="button"
+                        >
+                          <span className="flex items-center justify-between">
+                            <span className="font-hud text-[9px] text-volt/70">{num}</span>
+                            <ArrowUpRight
+                              size={13}
+                              className="text-bone/25 transition group-hover:text-volt"
+                            />
+                          </span>
+                          <span className="mt-1.5 block text-sm font-bold text-bone">
+                            {label}
+                          </span>
+                          <span className="block text-xs font-medium text-bone/45">
+                            {blurb}
+                          </span>
+                        </button>
+                      </Reveal>
                     ))}
                   </div>
                 )}
@@ -5030,97 +5185,136 @@ export default function Home() {
 
               {renderModelSelector()}
 
-              <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex flex-wrap items-end justify-between gap-3 pt-1">
                 <div>
-                  <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                  <p className="font-hud text-[10px] text-volt">
                     {activePage === "product" ? "Product references" : "Outfit builder"}
                   </p>
-                  <h2 className="font-display mt-1 text-2xl font-black tracking-tight">
+                  <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
                     {activePage === "product"
                       ? "Select the products to feature"
                       : "Select clothing by category"}
                   </h2>
                 </div>
-                <p className="text-sm font-bold text-zinc-500">
+                <p className="text-sm font-medium text-bone/45">
                   Upload, select from your closet, then generate.
                 </p>
               </div>
 
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {clothingCategories.map((category) => {
+                {clothingCategories.map((category, categoryIndex) => {
                   const item = outfit[category];
                   const uploadCount = getCategoryUploadCount(planUser, category);
 
                   return (
-                    <article
-                      key={category}
-                      className={`rounded-2xl border bg-white p-4 shadow-sm transition ${
-                        selectedCategory === category
-                          ? "border-zinc-950"
-                          : "border-zinc-200 hover:border-zinc-300"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <h2 className="text-lg font-black">{category}</h2>
-                        <span className="rounded-full bg-[#e9f3ec] px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-emerald-800">
-                          {item ? "Selected" : "Open"}
-                        </span>
-                      </div>
-                      <span className="mt-2 inline-block rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-800">
-                        Can be direct reference
-                      </span>
-                      {!userIsPaid && (
-                        <p className="mt-2 text-xs font-bold text-zinc-500">
-                          {uploadCount} / {freeUploadLimitPerCategory} free {category.toLowerCase()} uploads used today
-                        </p>
-                      )}
+                    <Reveal key={category} index={categoryIndex}>
+                      <article
+                        onDragOver={(event) => {
+                          event.preventDefault();
+                          setDragOverCategory(category);
+                        }}
+                        onDragLeave={() =>
+                          setDragOverCategory((current) =>
+                            current === category ? null : current
+                          )
+                        }
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          setDragOverCategory(null);
+                          void handleClothingUpload(event.dataTransfer.files, category);
+                        }}
+                        className={`panel h-full p-4 transition ${
+                          selectedCategory === category
+                            ? "border-[var(--line-strong)]"
+                            : ""
+                        } ${dragOverCategory === category ? "dropzone-active" : ""}`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <h2 className="flex items-baseline gap-2 text-lg font-bold text-bone">
+                            <span className="font-hud text-[9px] text-bone/35">
+                              R—{categoryIndex + 1}
+                            </span>
+                            {category}
+                          </h2>
+                          <span
+                            className={`font-hud rounded-full px-2.5 py-1 text-[9px] ${
+                              item
+                                ? "bg-volt text-ink"
+                                : "border border-[var(--line)] bg-ink-3 text-bone/45"
+                            }`}
+                          >
+                            {item ? "Selected" : "Open"}
+                          </span>
+                        </div>
+                        {!userIsPaid && (
+                          <p className="font-hud mt-2 text-[9px] text-bone/40">
+                            {uploadCount} / {freeUploadLimitPerCategory} free uploads today
+                          </p>
+                        )}
 
-                      {item ? (
-                        <div className="mt-4 flex items-center gap-3 rounded-xl border border-zinc-200 bg-[#f7faf6] p-3">
-                          <img
-                            src={item.imageUrl}
-                            alt={item.name}
-                            className="h-16 w-16 rounded-lg object-cover"
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-black">{item.name}</p>
-                            <p className="text-xs font-bold text-zinc-500">
-                              {category} · {item.temporary ? "Temporary" : "Saved"}
-                            </p>
-                            <p className="text-xs font-semibold text-zinc-500">
-                              {formatBytes(item.fileSize)}
-                            </p>
+                        {item ? (
+                          <motion.div
+                            key={item.id}
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.25 }}
+                            className="well mt-4 flex items-center gap-3 p-3"
+                          >
+                            <img
+                              src={item.imageUrl}
+                              alt={item.name}
+                              className="h-16 w-16 rounded-lg object-cover"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-bold text-bone">
+                                {item.name}
+                              </p>
+                              <p className="font-hud mt-1 text-[9px] text-bone/40">
+                                {item.temporary ? "Temporary" : "Saved"} ·{" "}
+                                {formatBytes(item.fileSize)}
+                              </p>
+                            </div>
+                            <button
+                              aria-label={`Clear ${category.toLowerCase()} selection`}
+                              className="btn-ghost grid h-8 w-8 flex-none place-items-center rounded-lg text-bone/60"
+                              onClick={() => clearOutfitCategory(category)}
+                              type="button"
+                            >
+                              <X size={13} />
+                            </button>
+                          </motion.div>
+                        ) : (
+                          <div className="well mt-4 border-dashed p-4 text-center text-sm font-medium text-bone/40">
+                            Add a {category.toLowerCase()} reference
+                            <span className="hidden sm:inline"> — or drop an image here</span>
+                            .
                           </div>
-                        </div>
-                      ) : (
-                        <div className="mt-4 rounded-xl border border-dashed border-zinc-300 bg-[#f7faf6] p-4 text-center text-sm font-bold text-zinc-500">
-                          Add a {category.toLowerCase()} reference.
-                        </div>
-                      )}
+                        )}
 
-                      <div className="mt-4 grid gap-2">
-                        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 py-3 text-sm font-black text-white transition hover:bg-zinc-800 active:translate-y-px">
-                          <UploadCloud size={16} />
-                          Upload {category.toLowerCase()}
-                          <input
-                            accept="image/*"
-                            className="sr-only"
-                            type="file"
-                            onChange={(event) => {
-                              void handleClothingUpload(event.currentTarget.files, category);
-                              event.currentTarget.value = "";
-                            }}
-                          />
-                        </label>
-                        <button
-                          className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm font-black transition hover:border-zinc-300 active:translate-y-px"
-                          onClick={() => setActivePage("closet")}
-                          type="button"
-                        >
-                          Select from closet
-                        </button>
-                      </div>
-                    </article>
+                        <div className="mt-4 grid gap-2">
+                          <label className="btn-bone flex cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold">
+                            <UploadCloud size={15} />
+                            Upload {category.toLowerCase()}
+                            <input
+                              accept="image/*"
+                              className="sr-only"
+                              type="file"
+                              onChange={(event) => {
+                                void handleClothingUpload(event.currentTarget.files, category);
+                                event.currentTarget.value = "";
+                              }}
+                            />
+                          </label>
+                          <button
+                            className="btn-ghost rounded-xl px-4 py-3 text-sm font-bold"
+                            onClick={() => setActivePage("closet")}
+                            type="button"
+                          >
+                            Select from closet
+                          </button>
+                        </div>
+                      </article>
+                    </Reveal>
                   );
                 })}
                 {/* 6th card: Direct References — up to 2 garments, composited into one
@@ -5131,206 +5325,237 @@ export default function Home() {
                   );
                   const directRefIds = resolveDirectRefIds(outfit, directRefOverride);
                   return (
-                    <article className="rounded-2xl border-2 border-zinc-900 bg-white p-4 shadow-sm">
-                      <div className="flex items-center justify-between gap-3">
-                        <h2 className="text-lg font-black">Direct References</h2>
-                        <span className="rounded-full bg-zinc-900 px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-white">
-                          FASHN
-                        </span>
-                      </div>
-                      <p className="mt-2 text-xs font-semibold leading-5 text-zinc-500">
-                        FASHN takes one product image, so your 2 direct references are
-                        combined into a single labeled product board. Any other selected
-                        items are described in the prompt with your style notes.
-                      </p>
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        {[0, 1].map((slot) => {
-                          const id = directRefIds[slot];
-                          const item = id
-                            ? selectedOutfitItems.find((i) => i.id === id)
-                            : undefined;
-                          return (
-                            <div key={slot} className="rounded-xl border border-zinc-200 bg-[#f7faf6] p-2">
-                              <p className="text-[10px] font-black uppercase tracking-[0.12em] text-emerald-800">
-                                Direct Reference {slot + 1}
-                              </p>
-                              {item ? (
-                                <div className="mt-1 flex items-center gap-2">
-                                  <img src={item.imageUrl} alt={item.name} className="h-10 w-10 rounded object-cover" />
-                                  <p className="min-w-0 truncate text-xs font-black">{item.name}</p>
-                                </div>
-                              ) : (
-                                <p className="mt-1 text-xs font-bold text-zinc-400">Empty</p>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                      {selectedOutfitItems.length ? (
-                        <div className="mt-3">
-                          <p className="text-[11px] font-black uppercase tracking-[0.14em] text-zinc-400">
-                            Choose up to 2 direct images
-                          </p>
-                          <div className="mt-1 space-y-1">
-                            {selectedOutfitItems.map((item) => {
-                              const isDirect = directRefIds.includes(item.id);
-                              return (
-                                <button
-                                  key={item.id}
-                                  type="button"
-                                  onClick={() => toggleDirectRef(item.id)}
-                                  className={`flex w-full items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-xs font-bold transition ${
-                                    isDirect
-                                      ? "border-emerald-600 bg-emerald-50"
-                                      : "border-zinc-200 bg-white hover:border-zinc-300"
-                                  }`}
-                                >
-                                  <span
-                                    className={`grid h-4 w-4 flex-none place-items-center rounded border text-[10px] ${
+                    <Reveal index={clothingCategories.length}>
+                      <article className="panel h-full border-volt/30 p-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <h2 className="text-lg font-bold text-bone">Direct References</h2>
+                          <span className="font-hud rounded-full bg-volt px-2.5 py-1 text-[9px] text-ink">
+                            FASHN
+                          </span>
+                        </div>
+                        <p className="mt-2 text-xs font-medium leading-5 text-bone/50">
+                          FASHN takes one product image, so your 2 direct references are
+                          combined into a single labeled product board. Any other selected
+                          items are described in the prompt with your style notes.
+                        </p>
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                          {[0, 1].map((slot) => {
+                            const id = directRefIds[slot];
+                            const item = id
+                              ? selectedOutfitItems.find((i) => i.id === id)
+                              : undefined;
+                            return (
+                              <div key={slot} className="well p-2">
+                                <p className="font-hud text-[9px] text-volt">
+                                  Slot 0{slot + 1}
+                                </p>
+                                {item ? (
+                                  <motion.div
+                                    key={item.id}
+                                    initial={{ opacity: 0 }}
+                                    animate={{ opacity: 1 }}
+                                    className="mt-1 flex items-center gap-2"
+                                  >
+                                    <img
+                                      src={item.imageUrl}
+                                      alt={item.name}
+                                      className="h-10 w-10 rounded object-cover"
+                                    />
+                                    <p className="min-w-0 truncate text-xs font-bold text-bone">
+                                      {item.name}
+                                    </p>
+                                  </motion.div>
+                                ) : (
+                                  <p className="mt-1 text-xs font-medium text-bone/30">
+                                    Empty
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {selectedOutfitItems.length ? (
+                          <div className="mt-3">
+                            <p className="font-hud text-[9px] text-bone/40">
+                              Choose up to 2 direct images
+                            </p>
+                            <div className="mt-1.5 space-y-1">
+                              {selectedOutfitItems.map((item) => {
+                                const isDirect = directRefIds.includes(item.id);
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => toggleDirectRef(item.id)}
+                                    className={`flex w-full items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-xs font-semibold transition ${
                                       isDirect
-                                        ? "border-emerald-600 bg-emerald-600 text-white"
-                                        : "border-zinc-300 text-transparent"
+                                        ? "border-volt/60 bg-volt/10 text-bone"
+                                        : "border-[var(--line)] bg-ink-3 text-bone/70 hover:border-[var(--line-strong)]"
                                     }`}
                                   >
-                                    ✓
-                                  </span>
-                                  <img src={item.imageUrl} alt={item.name} className="h-7 w-7 flex-none rounded object-cover" />
-                                  <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                                  <span className="flex-none text-[10px] font-black uppercase text-zinc-400">
-                                    {item.category}
-                                  </span>
-                                </button>
-                              );
-                            })}
+                                    <span
+                                      className={`grid h-4 w-4 flex-none place-items-center rounded border text-[10px] ${
+                                        isDirect
+                                          ? "border-volt bg-volt text-ink"
+                                          : "border-[var(--line-strong)] text-transparent"
+                                      }`}
+                                    >
+                                      ✓
+                                    </span>
+                                    <img
+                                      src={item.imageUrl}
+                                      alt={item.name}
+                                      className="h-7 w-7 flex-none rounded object-cover"
+                                    />
+                                    <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                                    <span className="font-hud flex-none text-[9px] text-bone/35">
+                                      {item.category}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            {selectedOutfitItems.length > 2 && (
+                              <p className="mt-2 text-[11px] font-medium text-warn">
+                                Extra selected items will be converted into prompt guidance.
+                              </p>
+                            )}
                           </div>
-                          {selectedOutfitItems.length > 2 && (
-                            <p className="mt-2 text-[11px] font-semibold text-amber-700">
-                              Extra selected items will be converted into prompt guidance.
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="mt-3 text-xs font-bold text-zinc-500">
-                          Select clothing in the cards above to choose direct references.
-                        </p>
-                      )}
-                    </article>
+                        ) : (
+                          <p className="mt-3 text-xs font-medium text-bone/40">
+                            Select clothing in the cards above to choose direct references.
+                          </p>
+                        )}
+                      </article>
+                    </Reveal>
                   );
                 })()}
               </div>
 
               {renderClosetStrip()}
 
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+              <div className="panel p-5 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                      Generated Looks
-                    </p>
-                    <h2 className="font-display mt-1 text-2xl font-black tracking-tight">
+                    <p className="font-hud text-[10px] text-volt">Generated Looks</p>
+                    <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
                       2D preview gallery
                     </h2>
                   </div>
                   {generatedImageUrl && (
                     <button
-                      className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black transition hover:border-zinc-300 active:translate-y-px"
+                      className="btn-ghost inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold"
                       onClick={() => downloadAsset(generatedImageUrl, "wardrobe-ai-look.png")}
                       type="button"
                     >
+                      <Download size={14} />
                       Download latest
                     </button>
                   )}
                 </div>
 
-                {renderableLooks.length ? (
+                {isGenerating || renderableLooks.length ? (
                   <>
                   <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {visibleLooks.map((look) => (
-                      <article
-                        key={look.id}
-                        className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#f7faf6]"
-                      >
-                        <img
-                          src={look.imageUrl}
-                          alt="Generated wardrobe preview"
-                          className="aspect-[4/5] w-full object-cover"
-                          onError={() =>
-                            setBrokenLookIds((prev) => {
-                              const next = new Set(prev);
-                              next.add(look.id);
-                              return next;
-                            })
-                          }
-                        />
-                        <div className="space-y-3 p-4">
-                          <div>
-                            <p className="text-sm font-black">Wardrobe preview</p>
-                            <p className="text-xs font-bold text-zinc-500">
-                              {new Date(look.createdAt).toLocaleString()}
-                            </p>
-                            <p className="mt-1 text-[11px] font-black uppercase tracking-[0.16em] text-zinc-400">
-                              {look.mode || "2D outfit preview"}
-                            </p>
-                            {look.categorySupport && formatCategorySupport(look.categorySupport) ? (
-                              <p className="mt-1 text-[11px] font-semibold text-zinc-500">
-                                {formatCategorySupport(look.categorySupport)}
-                              </p>
-                            ) : null}
-                          </div>
+                    {isGenerating && (
+                      <GeneratingPanel
+                        eyebrow="FASHN · In progress"
+                        title="Creating your look"
+                        lines={["Model identity locked", "Compositing references"]}
+                      />
+                    )}
+                    {visibleLooks.map((look, lookIndex) => (
+                      <Reveal key={look.id} index={lookIndex}>
+                        <article className="editorial-card overflow-hidden rounded-2xl border border-[var(--line)] bg-ink-3">
                           <button
-                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition hover:border-zinc-300 active:translate-y-px"
+                            className="block w-full overflow-hidden bg-ink text-left"
                             onClick={() => openLookPreview(look)}
                             type="button"
+                            aria-label="View 2D look larger"
                           >
-                            <Eye size={14} />
-                            View 2D Model
-                          </button>
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
-                              onClick={() => downloadAsset(look.imageUrl, `${look.id}.png`)}
-                              type="button"
-                            >
-                              <Download size={14} />
-                              Download
-                            </button>
-                            <button
-                              className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
-                              onClick={() =>
-                                void shareAsset({
-                                  id: look.id,
-                                  kind: "2d",
-                                  imageUrl: look.imageUrl,
+                            <img
+                              src={look.imageUrl}
+                              alt="Generated wardrobe preview"
+                              className="editorial-img aspect-[4/5] w-full object-cover"
+                              onError={() =>
+                                setBrokenLookIds((prev) => {
+                                  const next = new Set(prev);
+                                  next.add(look.id);
+                                  return next;
                                 })
                               }
+                            />
+                          </button>
+                          <div className="space-y-3 p-4">
+                            <div>
+                              <p className="text-sm font-bold text-bone">Wardrobe preview</p>
+                              <p className="font-hud mt-0.5 text-[9px] text-bone/40">
+                                {new Date(look.createdAt).toLocaleString()}
+                              </p>
+                              <p className="font-hud mt-1 text-[9px] text-bone/30">
+                                {look.mode || "2D outfit preview"}
+                              </p>
+                              {look.categorySupport && formatCategorySupport(look.categorySupport) ? (
+                                <p className="mt-1 text-[11px] font-medium text-bone/45">
+                                  {formatCategorySupport(look.categorySupport)}
+                                </p>
+                              ) : null}
+                            </div>
+                            <button
+                              className="btn-ghost inline-flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
+                              onClick={() => openLookPreview(look)}
                               type="button"
                             >
-                              <Share2 size={14} />
-                              Share
+                              <Eye size={14} />
+                              View 2D Model
+                            </button>
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                className="btn-ghost inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
+                                onClick={() => downloadAsset(look.imageUrl, `${look.id}.png`)}
+                                type="button"
+                              >
+                                <Download size={14} />
+                                Download
+                              </button>
+                              <button
+                                className="btn-ghost inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
+                                onClick={() =>
+                                  void shareAsset({
+                                    id: look.id,
+                                    kind: "2d",
+                                    imageUrl: look.imageUrl,
+                                  })
+                                }
+                                type="button"
+                              >
+                                <Share2 size={14} />
+                                Share
+                              </button>
+                            </div>
+                            <button
+                              className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition active:translate-y-px ${
+                                savedOutfitForLook(look.id)
+                                  ? "border-volt/50 bg-volt/12 text-volt"
+                                  : "btn-ghost"
+                              }`}
+                              onClick={() => saveOutfitFromLook(look)}
+                              type="button"
+                            >
+                              <Bookmark size={14} />
+                              {savedOutfitForLook(look.id) ? "Saved ✓" : "Save Outfit"}
+                            </button>
+                            <button
+                              className="btn-volt w-full rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-50"
+                              disabled={isGenerating3D}
+                              onClick={() => void generate3DModel(look)}
+                              type="button"
+                            >
+                              Generate 3D model
                             </button>
                           </div>
-                          <button
-                            className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-black transition active:translate-y-px ${
-                              savedOutfitForLook(look.id)
-                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                                : "border-zinc-200 bg-white hover:border-zinc-300"
-                            }`}
-                            onClick={() => saveOutfitFromLook(look)}
-                            type="button"
-                          >
-                            <Bookmark size={14} />
-                            {savedOutfitForLook(look.id) ? "Saved ✓" : "Save Outfit"}
-                          </button>
-                          <button
-                            className="w-full rounded-xl bg-zinc-950 px-4 py-3 text-sm font-black text-white transition hover:bg-zinc-800 active:translate-y-px"
-                            disabled={isGenerating3D}
-                            onClick={() => void generate3DModel(look)}
-                            type="button"
-                          >
-                            Generate 3D model
-                          </button>
-                        </div>
-                      </article>
+                        </article>
+                      </Reveal>
                     ))}
                   </div>
                   <GalleryExpandControls
@@ -5344,10 +5569,10 @@ export default function Home() {
                   />
                   </>
                 ) : (
-                  <div className="mt-5 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-8 text-center">
-                    <Sparkles className="mx-auto text-emerald-700" size={26} />
-                    <p className="mt-3 text-sm font-black">No 2D looks yet.</p>
-                    <p className="mt-1 text-sm font-semibold text-zinc-500">
+                  <div className="well mt-5 border-dashed p-8 text-center">
+                    <Sparkles className="mx-auto text-volt" size={26} />
+                    <p className="mt-3 text-sm font-bold text-bone">No 2D looks yet.</p>
+                    <p className="mt-1 text-sm font-medium text-bone/50">
                       Build an outfit and generate your first wardrobe preview.
                     </p>
                   </div>
@@ -5357,7 +5582,7 @@ export default function Home() {
               {renderSavedOutfitsSection()}
             </div>
 
-            <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+            <aside className="space-y-4 lg:sticky lg:top-28 lg:self-start">
               <PlanUsageCard
                 page="2d"
                 plan={planTier}
@@ -5381,189 +5606,213 @@ export default function Home() {
                 onManagePlan={openSettings}
               />
 
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+              <div className="panel p-5">
                 <button
                   className="flex w-full items-center justify-between gap-3 text-left"
                   onClick={() => setShowModelPreferences((current) => !current)}
                   type="button"
                 >
                   <span>
-                    <span className="block text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+                    <span className="font-hud block text-[10px] text-bone/50">
                       Model Preferences
                     </span>
-                    <span className="mt-1 block text-xl font-black">
+                    <span className="font-display mt-1 block text-xl italic text-bone">
                       Optional model details
                     </span>
                   </span>
-                  <span className="rounded-full border border-zinc-200 bg-[#f7faf6] px-3 py-1 text-xs font-black text-zinc-600">
+                  <span className="font-hud rounded-full border border-[var(--line)] bg-ink-3 px-3 py-1 text-[10px] text-bone/60">
                     {showModelPreferences ? "Hide" : "Edit"}
                   </span>
                 </button>
-                <p className="mt-2 text-sm font-semibold leading-6 text-zinc-500">
+                <p className="mt-2 text-sm font-medium leading-6 text-bone/45">
                   Leave blank for a neutral fashion model. Only provided details are sent to generation prompts.
                 </p>
 
-                {showModelPreferences && (
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <input
-                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                      onChange={(event) =>
-                        setModelPreferences((current) => ({ ...current, age: event.target.value }))
-                      }
-                      placeholder="Age"
-                      value={modelPreferences.age}
-                    />
-                    <select
-                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                      onChange={(event) =>
-                        setProfile((current) => ({
-                          ...current,
-                          gender: event.target.value as Profile["gender"],
-                        }))
-                      }
-                      value={profile.gender}
+                <AnimatePresence initial={false}>
+                  {showModelPreferences && (
+                    <motion.div
+                      key="model-prefs"
+                      initial={{ opacity: 0, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2 }}
+                      className="mt-4 grid gap-3 sm:grid-cols-2"
                     >
-                      <option>Woman</option>
-                      <option>Man</option>
-                    </select>
-                    <input
-                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                      onChange={(event) =>
-                        setProfile((current) => ({ ...current, height: event.target.value }))
-                      }
-                      placeholder="Height"
-                      value={profile.height}
-                    />
-                    <input
-                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                      onChange={(event) =>
-                        setProfile((current) => ({ ...current, weight: event.target.value }))
-                      }
-                      placeholder="Weight"
-                      value={profile.weight}
-                    />
-                    <input
-                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                      onChange={(event) =>
-                        setModelPreferences((current) => ({
-                          ...current,
-                          skinTone: event.target.value,
-                        }))
-                      }
-                      placeholder="Skin tone"
-                      value={modelPreferences.skinTone}
-                    />
-                    <select
-                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                      onChange={(event) =>
-                        setProfile((current) => ({
-                          ...current,
-                          ethnicity: event.target.value as Profile["ethnicity"],
-                        }))
-                      }
-                      value={profile.ethnicity}
-                    >
-                      {ethnicities.map((ethnicity) => (
-                        <option key={ethnicity}>{ethnicity}</option>
-                      ))}
-                    </select>
-                    <input
-                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                      onChange={(event) =>
-                        setModelPreferences((current) => ({
-                          ...current,
-                          bodyType: event.target.value,
-                        }))
-                      }
-                      placeholder="Body type / build"
-                      value={modelPreferences.bodyType}
-                    />
-                    <input
-                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                      onChange={(event) =>
-                        setModelPreferences((current) => ({
-                          ...current,
-                          hairStyle: event.target.value,
-                        }))
-                      }
-                      placeholder="Hair color / style"
-                      value={modelPreferences.hairStyle}
-                    />
-                  </div>
-                )}
+                      <input
+                        className="field px-3 py-3 text-sm font-semibold"
+                        onChange={(event) =>
+                          setModelPreferences((current) => ({ ...current, age: event.target.value }))
+                        }
+                        placeholder="Age"
+                        value={modelPreferences.age}
+                      />
+                      <select
+                        className="field px-3 py-3 text-sm font-semibold"
+                        onChange={(event) =>
+                          setProfile((current) => ({
+                            ...current,
+                            gender: event.target.value as Profile["gender"],
+                          }))
+                        }
+                        value={profile.gender}
+                      >
+                        <option>Woman</option>
+                        <option>Man</option>
+                      </select>
+                      <input
+                        className="field px-3 py-3 text-sm font-semibold"
+                        onChange={(event) =>
+                          setProfile((current) => ({ ...current, height: event.target.value }))
+                        }
+                        placeholder="Height"
+                        value={profile.height}
+                      />
+                      <input
+                        className="field px-3 py-3 text-sm font-semibold"
+                        onChange={(event) =>
+                          setProfile((current) => ({ ...current, weight: event.target.value }))
+                        }
+                        placeholder="Weight"
+                        value={profile.weight}
+                      />
+                      <input
+                        className="field px-3 py-3 text-sm font-semibold"
+                        onChange={(event) =>
+                          setModelPreferences((current) => ({
+                            ...current,
+                            skinTone: event.target.value,
+                          }))
+                        }
+                        placeholder="Skin tone"
+                        value={modelPreferences.skinTone}
+                      />
+                      <select
+                        className="field px-3 py-3 text-sm font-semibold"
+                        onChange={(event) =>
+                          setProfile((current) => ({
+                            ...current,
+                            ethnicity: event.target.value as Profile["ethnicity"],
+                          }))
+                        }
+                        value={profile.ethnicity}
+                      >
+                        {ethnicities.map((ethnicity) => (
+                          <option key={ethnicity}>{ethnicity}</option>
+                        ))}
+                      </select>
+                      <input
+                        className="field px-3 py-3 text-sm font-semibold"
+                        onChange={(event) =>
+                          setModelPreferences((current) => ({
+                            ...current,
+                            bodyType: event.target.value,
+                          }))
+                        }
+                        placeholder="Body type / build"
+                        value={modelPreferences.bodyType}
+                      />
+                      <input
+                        className="field px-3 py-3 text-sm font-semibold"
+                        onChange={(event) =>
+                          setModelPreferences((current) => ({
+                            ...current,
+                            hairStyle: event.target.value,
+                          }))
+                        }
+                        placeholder="Hair color / style"
+                        value={modelPreferences.hairStyle}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                  Style Notes
-                </p>
+              <div className="panel relative overflow-hidden p-5">
+                <div
+                  className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full bg-volt/[0.08] blur-3xl"
+                  aria-hidden
+                />
+                <p className="font-hud text-[10px] text-volt">Style Notes</p>
                 <textarea
-                  className="mt-3 min-h-[132px] w-full resize-none rounded-2xl border border-zinc-200 bg-[#f7faf6] p-4 text-sm font-bold outline-none transition focus:border-zinc-950"
+                  className="field mt-3 min-h-[132px] w-full resize-none rounded-2xl p-4 text-sm font-semibold"
                   maxLength={userInputCharLimit}
                   onChange={(event) => setClothingNotes(event.target.value.slice(0, userInputCharLimit))}
                   placeholder="Describe the fit, color, occasion, or overall outfit idea..."
                   value={clothingNotes}
                 />
-                <div className="mt-2 flex items-center justify-between text-xs font-bold text-zinc-500">
-                  <span>Style guidance — auto-enriched with your supporting items.</span>
-                  <span>{clothingNotes.length} / {userInputCharLimit}</span>
+                <div className="font-hud mt-2 flex items-center justify-between text-[9px] text-bone/40">
+                  <span className="normal-case tracking-normal">
+                    Auto-enriched with your supporting items.
+                  </span>
+                  <span>
+                    {clothingNotes.length} / {userInputCharLimit}
+                  </span>
                 </div>
 
                 <button
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-zinc-950 px-5 py-4 text-sm font-black text-white shadow-lg shadow-zinc-950/10 transition hover:bg-zinc-800 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
+                  className="btn-volt button-sheen mt-4 flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
                   disabled={isGenerating}
                   onClick={() => void generateTryOn()}
                   type="button"
                 >
                   <WandSparkles size={17} />
                   {isGenerating
-                    ? "Generating..."
+                    ? "Creating your look..."
                     : activePage === "product"
                       ? "Generate Product-to-Model Shot"
                       : "Generate Try-On"}
                 </button>
-                <p className="mt-2 text-center text-xs font-bold text-zinc-500">
+                <p className="mt-2 text-center text-xs font-medium text-bone/40">
                   FASHN turns up to 2 selected images plus your style notes into an AI
                   outfit preview; extra selected items become prompt guidance.
                 </p>
                 {generationMessage && (
-                  <p className="mt-3 rounded-2xl bg-[#eef2ee] p-3 text-sm font-bold text-zinc-600">
+                  <motion.p
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="well mt-3 p-3 text-sm font-medium text-bone/70"
+                  >
                     {generationMessage}
-                  </p>
+                  </motion.p>
                 )}
               </div>
 
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                  Current Outfit
-                </p>
+              <div className="panel p-5">
+                <p className="font-hud text-[10px] text-bone/50">Current Outfit</p>
                 {currentOutfitItems.length ? (
                   <div className="mt-4 space-y-3">
                     {currentOutfitItems.map((item) => (
-                      <div
+                      <motion.div
                         key={item.id}
-                        className="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-[#f7faf6] p-3"
+                        initial={{ opacity: 0, x: 8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.22 }}
+                        className="well flex items-center gap-3 p-3"
                       >
-                        <img src={item.imageUrl} alt={item.name} className="h-14 w-14 rounded-xl object-cover" />
+                        <img
+                          src={item.imageUrl}
+                          alt={item.name}
+                          className="h-14 w-14 rounded-xl object-cover"
+                        />
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-black">{item.name}</p>
-                          <p className="text-xs font-bold text-zinc-500">
+                          <p className="truncate text-sm font-bold text-bone">{item.name}</p>
+                          <p className="font-hud mt-0.5 text-[9px] text-bone/40">
                             {item.category} · {formatBytes(item.fileSize)}
                           </p>
                         </div>
                         <button
                           aria-label={`Remove ${item.category.toLowerCase()} from outfit`}
-                          className="grid h-8 w-8 flex-none place-items-center rounded-lg border border-zinc-200 bg-white text-zinc-500 transition hover:border-zinc-300 active:translate-y-px"
+                          className="btn-ghost grid h-8 w-8 flex-none place-items-center rounded-lg text-bone/60"
                           onClick={() => clearOutfitCategory(item.category as ClothingCategory)}
                           type="button"
                         >
                           <Trash2 size={13} />
                         </button>
-                      </div>
+                      </motion.div>
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-4 text-sm font-bold text-zinc-500">
+                  <p className="well mt-4 border-dashed p-4 text-sm font-medium text-bone/45">
                     Upload clothing references by category to build today&apos;s outfit.
                   </p>
                 )}
@@ -5574,134 +5823,151 @@ export default function Home() {
 
         {activePage === "ghost" && (
           <section className="flex-1 space-y-5">
-            <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-              <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="panel relative overflow-hidden p-6 sm:p-8">
+              <div
+                className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-bone/[0.05] blur-3xl"
+                aria-hidden
+              />
+              <div className="relative flex flex-wrap items-start justify-between gap-5">
                 <div>
-                  <p className="text-xs font-black uppercase tracking-[0.28em] text-emerald-700">
-                    AI Ghost Mannequin
+                  <p className="font-hud text-[10px] text-volt">
+                    Studio 03 — AI Ghost Mannequin
                   </p>
-                  <h1 className="font-display mt-2 text-4xl font-black tracking-tight">
-                    Invisible-mannequin product shots.
+                  <h1 className="font-display mt-3 text-[42px] italic leading-[0.94] tracking-tight text-bone sm:text-6xl">
+                    The invisible
+                    <br />
+                    model.
                   </h1>
-                  <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-zinc-600">
+                  <p className="mt-4 max-w-2xl text-sm font-medium leading-6 text-bone/55">
                     Turn clothing photos into clean, product-focused ecommerce images — no
                     visible model, just the garment with natural shape and a studio
                     background.
                   </p>
                 </div>
-                <span className="rounded-full border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-black uppercase tracking-[0.18em] text-amber-700">
-                  Generation coming soon
+                <span className="font-hud rounded-full border border-warn/40 bg-warn/10 px-4 py-2 text-[10px] text-warn">
+                  Beta · Generation coming soon
                 </span>
               </div>
             </div>
 
             <div className="grid gap-5 lg:grid-cols-2">
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                  Product
-                </p>
-                <h2 className="font-display mt-1 text-2xl font-black tracking-tight">
-                  Choose the garment
-                </h2>
-                {ghostItem ? (
-                  <div className="mt-4 flex items-center gap-4 rounded-2xl border border-zinc-200 bg-[#f7faf6] p-4">
-                    <img
-                      src={ghostItem.imageUrl}
-                      alt={ghostItem.name}
-                      className="h-24 w-24 rounded-xl object-cover"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-black">{ghostItem.name}</p>
-                      <p className="text-xs font-bold text-zinc-500">{ghostItem.category}</p>
-                    </div>
-                    <button
-                      className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition active:translate-y-px"
-                      onClick={() => setGhostItem(null)}
-                      type="button"
+              <Reveal index={0}>
+                <div className="panel h-full p-5 sm:p-6">
+                  <p className="font-hud text-[10px] text-volt">Product</p>
+                  <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
+                    Choose the garment
+                  </h2>
+                  {ghostItem ? (
+                    <motion.div
+                      key={ghostItem.id}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.25 }}
+                      className="well mt-4 flex items-center gap-4 p-4"
                     >
-                      Remove
-                    </button>
-                  </div>
-                ) : (
-                  <div className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-6 text-center text-sm font-bold text-zinc-500">
-                    Select a clothing item from your closet below, or upload a new one.
-                  </div>
-                )}
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <select
-                    aria-label="Upload category"
-                    className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-2.5 text-sm font-bold outline-none focus:border-zinc-950"
-                    onChange={(event) =>
-                      setSelectedCategory(event.target.value as ClothingCategory)
-                    }
-                    value={selectedCategory}
-                  >
-                    {clothingCategories.map((category) => (
-                      <option key={category}>{category}</option>
-                    ))}
-                  </select>
-                  <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 py-2.5 text-sm font-black text-white transition hover:bg-zinc-800 active:translate-y-px">
-                    <UploadCloud size={15} />
-                    Upload product photo
-                    <input
-                      accept="image/*"
-                      className="sr-only"
-                      type="file"
-                      onChange={(event) => {
-                        // Kick off the upload BEFORE resetting the input — the
-                        // FileList is live and clearing value would empty it.
-                        const pending = handleClothingUpload(
-                          event.currentTarget.files,
-                          selectedCategory
-                        );
-                        event.currentTarget.value = "";
-                        void pending.then((item) => {
-                          if (item) setGhostItem(item);
-                        });
-                      }}
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                  Output style
-                </p>
-                <h2 className="font-display mt-1 text-2xl font-black tracking-tight">
-                  Pick the shot type
-                </h2>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {["Ghost mannequin", "Flat lay", "Clean ecommerce", "Studio white"].map(
-                    (style) => (
+                      <img
+                        src={ghostItem.imageUrl}
+                        alt={ghostItem.name}
+                        className="h-24 w-24 rounded-xl object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-bone">{ghostItem.name}</p>
+                        <p className="font-hud mt-0.5 text-[9px] text-bone/40">
+                          {ghostItem.category}
+                        </p>
+                      </div>
                       <button
-                        key={style}
-                        className={`rounded-xl px-4 py-2.5 text-sm font-black transition active:translate-y-px ${
-                          ghostStyle === style
-                            ? "bg-zinc-950 text-white shadow-lg shadow-zinc-950/15"
-                            : "border border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
-                        }`}
-                        onClick={() => setGhostStyle(style)}
+                        className="btn-ghost rounded-xl px-3 py-2 text-xs font-bold text-bone/70"
+                        onClick={() => setGhostItem(null)}
                         type="button"
                       >
-                        {style}
+                        Remove
                       </button>
-                    )
+                    </motion.div>
+                  ) : (
+                    <div className="well mt-4 grid place-items-center border-dashed p-6 text-center">
+                      <Camera className="text-bone/25" size={22} />
+                      <p className="mt-2 text-sm font-medium text-bone/45">
+                        Select a clothing item from your closet below, or upload a new one.
+                      </p>
+                    </div>
                   )}
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="Upload category"
+                      className="field px-3 py-2.5 text-sm font-semibold"
+                      onChange={(event) =>
+                        setSelectedCategory(event.target.value as ClothingCategory)
+                      }
+                      value={selectedCategory}
+                    >
+                      {clothingCategories.map((category) => (
+                        <option key={category}>{category}</option>
+                      ))}
+                    </select>
+                    <label className="btn-bone flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold">
+                      <UploadCloud size={15} />
+                      Upload product photo
+                      <input
+                        accept="image/*"
+                        className="sr-only"
+                        type="file"
+                        onChange={(event) => {
+                          // Kick off the upload BEFORE resetting the input — the
+                          // FileList is live and clearing value would empty it.
+                          const pending = handleClothingUpload(
+                            event.currentTarget.files,
+                            selectedCategory
+                          );
+                          event.currentTarget.value = "";
+                          void pending.then((item) => {
+                            if (item) setGhostItem(item);
+                          });
+                        }}
+                      />
+                    </label>
+                  </div>
                 </div>
-                <button
-                  className="mt-5 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl bg-zinc-300 px-5 py-4 text-sm font-black text-zinc-600"
-                  disabled
-                  type="button"
-                >
-                  <WandSparkles size={17} />
-                  Generate Ghost Mannequin
-                </button>
-                <p className="mt-2 text-center text-xs font-bold text-zinc-500">
-                  Ghost mannequin generation is coming soon — your product picks and styles
-                  are ready for it. Nothing is generated yet from this studio.
-                </p>
-              </div>
+              </Reveal>
+
+              <Reveal index={1}>
+                <div className="panel h-full p-5 sm:p-6">
+                  <p className="font-hud text-[10px] text-volt">Output style</p>
+                  <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
+                    Pick the shot type
+                  </h2>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {["Ghost mannequin", "Flat lay", "Clean ecommerce", "Studio white"].map(
+                      (style) => (
+                        <button
+                          key={style}
+                          className={`rounded-full px-4 py-2.5 text-sm font-bold transition active:translate-y-px ${
+                            ghostStyle === style
+                              ? "bg-bone text-ink shadow-lg shadow-black/30"
+                              : "btn-ghost text-bone/70"
+                          }`}
+                          onClick={() => setGhostStyle(style)}
+                          type="button"
+                        >
+                          {style}
+                        </button>
+                      )
+                    )}
+                  </div>
+                  <button
+                    className="mt-5 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl border border-[var(--line)] bg-ink-4 px-5 py-4 text-sm font-bold text-bone/40"
+                    disabled
+                    type="button"
+                  >
+                    <WandSparkles size={17} />
+                    Generate Ghost Mannequin
+                  </button>
+                  <p className="mt-2 text-center text-xs font-medium text-bone/40">
+                    Ghost mannequin generation is coming soon — your product picks and styles
+                    are ready for it. Nothing is generated yet from this studio.
+                  </p>
+                </div>
+              </Reveal>
             </div>
 
             {renderClosetStrip({
@@ -5713,105 +5979,94 @@ export default function Home() {
 
         {activePage === "models" && (
           <section className="flex-1 space-y-5">
-            <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs font-black uppercase tracking-[0.28em] text-emerald-700">
-                    AI Model Creation
+            <div className="panel relative overflow-hidden p-6 sm:p-8">
+              <div
+                className="pointer-events-none absolute -right-28 -top-28 h-80 w-80 rounded-full bg-volt/[0.07] blur-3xl"
+                aria-hidden
+              />
+              <div className="relative flex flex-wrap items-start justify-between gap-5">
+                <div className="min-w-0">
+                  <p className="font-hud text-[10px] text-volt">
+                    Studio 04 — AI Model Creation
                   </p>
-                  <h1 className="font-display mt-2 text-4xl font-black tracking-tight">
-                    Create your AI model.
+                  <h1 className="font-display mt-3 text-[42px] italic leading-[0.94] tracking-tight text-bone sm:text-6xl">
+                    Cast your
+                    <br />
+                    AI model.
                   </h1>
-                  <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-zinc-600">
+                  <p className="mt-4 max-w-2xl text-sm font-medium leading-6 text-bone/55">
                     Build reusable model identities for your try-ons and product shots —
                     or start from a default model. Your saved models sync to your account
                     and override profile defaults when selected.
                   </p>
                 </div>
                 <button
-                  className="button-sheen rounded-2xl bg-zinc-950 px-5 py-3 text-sm font-black text-white shadow-lg transition active:translate-y-px"
+                  className="btn-volt button-sheen inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold"
                   onClick={() => setModelDraft(blankModelDraft())}
                   type="button"
                 >
-                  + New AI model
+                  <Plus size={15} />
+                  New AI model
                 </button>
               </div>
-              <p className="fit-rotation mt-4 inline-block rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-black text-emerald-800" key={fitRotationIndex}>
-                Fit inspiration · {defaultFitRotation[fitRotationIndex]}
+              <p className="font-hud relative mt-5 inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-ink-3 px-4 py-2 text-[10px] text-bone/60">
+                <span className="text-volt">Fit inspiration</span>
+                <FitRotator
+                  id={fitRotationIndex}
+                  text={defaultFitRotation[fitRotationIndex]}
+                  className="normal-case tracking-normal"
+                />
               </p>
             </div>
 
-            {modelDraft && (
-              <div className="rounded-3xl border-2 border-zinc-950 bg-white p-5 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="font-display text-2xl font-black tracking-tight">
-                    {aiModels.some((model) => model.id === modelDraft.id)
-                      ? `Edit ${modelDraft.name || "model"}`
-                      : "New AI model"}
-                  </h2>
-                  <button
-                    className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black text-zinc-600 transition active:translate-y-px"
-                    onClick={() => setModelDraft(null)}
-                    type="button"
-                  >
-                    Cancel
-                  </button>
-                </div>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <input
-                    className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                    onChange={(event) =>
-                      setModelDraft((current) =>
-                        current ? { ...current, name: event.target.value.slice(0, 40) } : current
-                      )
-                    }
-                    placeholder="Model name (required)"
-                    value={modelDraft.name}
-                  />
-                  <input
-                    className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                    onChange={(event) =>
-                      setModelDraft((current) =>
-                        current ? { ...current, tag: event.target.value.slice(0, 30) } : current
-                      )
-                    }
-                    placeholder="Style tag (e.g. Streetwear)"
-                    value={modelDraft.tag === "Custom" ? "" : modelDraft.tag}
-                  />
-                  <select
-                    aria-label="Model gender"
-                    className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
-                    onChange={(event) =>
-                      setModelDraft((current) =>
-                        current
-                          ? {
-                              ...current,
-                              details: {
-                                ...current.details,
-                                gender: event.target.value as Profile["gender"],
-                              },
-                            }
-                          : current
-                      )
-                    }
-                    value={modelDraft.details.gender || profile.gender}
-                  >
-                    <option>Woman</option>
-                    <option>Man</option>
-                  </select>
-                  {(
-                    [
-                      ["age", "Age"],
-                      ["bodyType", "Body type / build"],
-                      ["skinTone", "Skin tone"],
-                      ["hairColor", "Hair color"],
-                      ["hairStyle", "Hair style"],
-                      ["styleAesthetic", "Style aesthetic"],
-                    ] as Array<[keyof ModelPreferences, string]>
-                  ).map(([field, label]) => (
+            <AnimatePresence initial={false}>
+              {modelDraft && (
+                <motion.div
+                  key="model-draft"
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.24 }}
+                  className="panel border-volt/40 p-5 sm:p-6"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="font-display text-2xl italic tracking-tight text-bone">
+                      {aiModels.some((model) => model.id === modelDraft.id)
+                        ? `Edit ${modelDraft.name || "model"}`
+                        : "New AI model"}
+                    </h2>
+                    <button
+                      className="btn-ghost rounded-full px-4 py-2 text-sm font-bold text-bone/70"
+                      onClick={() => setModelDraft(null)}
+                      type="button"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <input
-                      key={field}
-                      className="rounded-xl border border-zinc-200 bg-[#f7faf6] px-3 py-3 text-sm font-bold outline-none focus:border-zinc-950"
+                      className="field px-3 py-3 text-sm font-semibold"
+                      onChange={(event) =>
+                        setModelDraft((current) =>
+                          current ? { ...current, name: event.target.value.slice(0, 40) } : current
+                        )
+                      }
+                      placeholder="Model name (required)"
+                      value={modelDraft.name}
+                    />
+                    <input
+                      className="field px-3 py-3 text-sm font-semibold"
+                      onChange={(event) =>
+                        setModelDraft((current) =>
+                          current ? { ...current, tag: event.target.value.slice(0, 30) } : current
+                        )
+                      }
+                      placeholder="Style tag (e.g. Streetwear)"
+                      value={modelDraft.tag === "Custom" ? "" : modelDraft.tag}
+                    />
+                    <select
+                      aria-label="Model gender"
+                      className="field px-3 py-3 text-sm font-semibold"
                       onChange={(event) =>
                         setModelDraft((current) =>
                           current
@@ -5819,136 +6074,174 @@ export default function Home() {
                                 ...current,
                                 details: {
                                   ...current.details,
-                                  [field]: event.target.value.slice(0, 80),
+                                  gender: event.target.value as Profile["gender"],
                                 },
                               }
                             : current
                         )
                       }
-                      placeholder={label}
-                      value={modelDraft.details[field]}
-                    />
-                  ))}
-                </div>
-                {isGuest && (
-                  <p className="mt-3 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm font-bold text-amber-800">
-                    Saving models requires a free account — they sync across your devices.
-                  </p>
-                )}
-                <button
-                  className="button-sheen mt-4 w-full rounded-2xl bg-zinc-950 px-5 py-4 text-sm font-black text-white shadow-lg transition active:translate-y-px"
-                  onClick={saveModelDraft}
-                  type="button"
-                >
-                  {isGuest ? "Create account to save this model" : "Save this model"}
-                </button>
-              </div>
-            )}
+                      value={modelDraft.details.gender || profile.gender}
+                    >
+                      <option>Woman</option>
+                      <option>Man</option>
+                    </select>
+                    {(
+                      [
+                        ["age", "Age"],
+                        ["bodyType", "Body type / build"],
+                        ["skinTone", "Skin tone"],
+                        ["hairColor", "Hair color"],
+                        ["hairStyle", "Hair style"],
+                        ["styleAesthetic", "Style aesthetic"],
+                      ] as Array<[keyof ModelPreferences, string]>
+                    ).map(([field, label]) => (
+                      <input
+                        key={field}
+                        className="field px-3 py-3 text-sm font-semibold"
+                        onChange={(event) =>
+                          setModelDraft((current) =>
+                            current
+                              ? {
+                                  ...current,
+                                  details: {
+                                    ...current.details,
+                                    [field]: event.target.value.slice(0, 80),
+                                  },
+                                }
+                              : current
+                          )
+                        }
+                        placeholder={label}
+                        value={modelDraft.details[field]}
+                      />
+                    ))}
+                  </div>
+                  {isGuest && (
+                    <p className="mt-3 rounded-2xl border border-warn/30 bg-warn/[0.07] p-3 text-sm font-medium text-warn">
+                      Saving models requires a free account — they sync across your devices.
+                    </p>
+                  )}
+                  <button
+                    className="btn-volt button-sheen mt-4 w-full rounded-2xl px-5 py-4 text-sm font-bold"
+                    onClick={saveModelDraft}
+                    type="button"
+                  >
+                    {isGuest ? "Create account to save this model" : "Save this model"}
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {aiModels.length > 0 && (
               <div>
-                <h2 className="font-display text-2xl font-black tracking-tight">My AI models</h2>
+                <h2 className="font-display text-2xl italic tracking-tight text-bone">
+                  My AI models
+                </h2>
                 <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                  {aiModels.map((model) => (
-                    <article
-                      key={model.id}
-                      className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm"
-                    >
-                      <div
-                        className={`relative grid aspect-[4/5] place-items-center bg-gradient-to-br ${model.accent}`}
-                      >
-                        <span className="font-display text-7xl font-black text-white/90">
-                          {(model.name || "M").slice(0, 1).toUpperCase()}
-                        </span>
-                        <span className="absolute bottom-3 left-3 rounded-full bg-white/90 px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-zinc-800">
-                          {model.tag}
-                        </span>
-                      </div>
-                      <div className="space-y-2 p-3">
-                        <p className="truncate text-sm font-black">{model.name}</p>
-                        <button
-                          className="w-full rounded-xl bg-zinc-950 px-3 py-2 text-xs font-black text-white transition active:translate-y-px"
-                          onClick={() => selectAIModelFor(model, "tryon")}
-                          type="button"
+                  {aiModels.map((model, index) => (
+                    <Reveal key={model.id} index={index}>
+                      <article className="editorial-card overflow-hidden rounded-2xl border border-[var(--line)] bg-ink-3">
+                        <div
+                          className={`relative grid aspect-[4/5] place-items-center overflow-hidden bg-gradient-to-br ${model.accent}`}
                         >
-                          Use in Try-On
-                        </button>
-                        <button
-                          className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
-                          onClick={() => selectAIModelFor(model, "product")}
-                          type="button"
-                        >
-                          Use in Product to Model
-                        </button>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition active:translate-y-px"
-                            onClick={() => setModelDraft(model)}
-                            type="button"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-red-700 transition active:translate-y-px"
-                            onClick={() => deleteAIModel(model.id)}
-                            type="button"
-                          >
-                            Delete
-                          </button>
+                          <span className="font-display editorial-img text-7xl italic text-white/90">
+                            {(model.name || "M").slice(0, 1).toUpperCase()}
+                          </span>
+                          <span className="font-hud absolute bottom-3 left-3 rounded-full bg-ink/80 px-3 py-1 text-[9px] text-bone backdrop-blur">
+                            {model.tag}
+                          </span>
                         </div>
-                      </div>
-                    </article>
+                        <div className="space-y-2 p-3">
+                          <p className="truncate text-sm font-bold text-bone">{model.name}</p>
+                          <button
+                            className="btn-bone w-full rounded-xl px-3 py-2 text-xs font-bold"
+                            onClick={() => selectAIModelFor(model, "tryon")}
+                            type="button"
+                          >
+                            Use in Try-On
+                          </button>
+                          <button
+                            className="btn-ghost w-full rounded-xl px-3 py-2 text-xs font-bold"
+                            onClick={() => selectAIModelFor(model, "product")}
+                            type="button"
+                          >
+                            Use in Product to Model
+                          </button>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              className="btn-ghost rounded-xl px-3 py-2 text-xs font-bold text-bone/70"
+                              onClick={() => setModelDraft(model)}
+                              type="button"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="btn-ghost rounded-xl px-3 py-2 text-xs font-bold text-danger"
+                              onClick={() => deleteAIModel(model.id)}
+                              type="button"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    </Reveal>
                   ))}
                 </div>
               </div>
             )}
 
             <div>
-              <h2 className="font-display text-2xl font-black tracking-tight">Default models</h2>
-              <p className="mt-1 text-sm font-bold text-zinc-500">
+              <h2 className="font-display text-2xl italic tracking-tight text-bone">
+                Default models
+              </h2>
+              <p className="mt-1 text-sm font-medium text-bone/45">
                 Ready to use instantly — styled presets, shown with rotating fit
                 inspiration (not generated outputs).
               </p>
               <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                 {defaultAIModels.map((model, index) => (
-                  <article
-                    key={model.id}
-                    className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm"
-                  >
-                    <div
-                      className={`relative grid aspect-[4/5] place-items-center bg-gradient-to-br ${model.accent}`}
-                    >
-                      <span className="font-display text-7xl font-black text-white/90">
-                        {model.name.slice(0, 1)}
-                      </span>
-                      <span className="absolute bottom-3 left-3 rounded-full bg-white/90 px-3 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-zinc-800">
-                        {model.tag}
-                      </span>
-                    </div>
-                    <div className="space-y-2 p-3">
-                      <p className="truncate text-sm font-black">{model.name}</p>
-                      <p
-                        className="fit-rotation min-h-8 text-[11px] font-semibold leading-4 text-zinc-500"
-                        key={(fitRotationIndex + index) % defaultFitRotation.length}
+                  <Reveal key={model.id} index={index}>
+                    <article className="editorial-card overflow-hidden rounded-2xl border border-[var(--line)] bg-ink-3">
+                      <div
+                        className={`relative grid aspect-[4/5] place-items-center overflow-hidden bg-gradient-to-br ${model.accent}`}
                       >
-                        {defaultFitRotation[(fitRotationIndex + index) % defaultFitRotation.length]}
-                      </p>
-                      <button
-                        className="w-full rounded-xl bg-zinc-950 px-3 py-2 text-xs font-black text-white transition active:translate-y-px"
-                        onClick={() => selectAIModelFor(model, "tryon")}
-                        type="button"
-                      >
-                        Use in Try-On
-                      </button>
-                      <button
-                        className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
-                        onClick={() => selectAIModelFor(model, "product")}
-                        type="button"
-                      >
-                        Use in Product to Model
-                      </button>
-                    </div>
-                  </article>
+                        <span className="font-display editorial-img text-7xl italic text-white/90">
+                          {model.name.slice(0, 1)}
+                        </span>
+                        <span className="font-hud absolute bottom-3 left-3 rounded-full bg-ink/80 px-3 py-1 text-[9px] text-bone backdrop-blur">
+                          {model.tag}
+                        </span>
+                      </div>
+                      <div className="space-y-2 p-3">
+                        <p className="truncate text-sm font-bold text-bone">{model.name}</p>
+                        <p className="min-h-8 text-[11px] font-medium leading-4 text-bone/45">
+                          <FitRotator
+                            id={(fitRotationIndex + index) % defaultFitRotation.length}
+                            text={
+                              defaultFitRotation[
+                                (fitRotationIndex + index) % defaultFitRotation.length
+                              ]
+                            }
+                          />
+                        </p>
+                        <button
+                          className="btn-bone w-full rounded-xl px-3 py-2 text-xs font-bold"
+                          onClick={() => selectAIModelFor(model, "tryon")}
+                          type="button"
+                        >
+                          Use in Try-On
+                        </button>
+                        <button
+                          className="btn-ghost w-full rounded-xl px-3 py-2 text-xs font-bold"
+                          onClick={() => selectAIModelFor(model, "product")}
+                          type="button"
+                        >
+                          Use in Product to Model
+                        </button>
+                      </div>
+                    </article>
+                  </Reveal>
                 ))}
               </div>
             </div>
@@ -5958,18 +6251,18 @@ export default function Home() {
         {activePage === "studio3d" && (
           <section className="flex flex-1 flex-col gap-5">
             <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
-            <div className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-sm">
+            <div className="panel p-4 sm:p-5">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-1">
                 <div>
-                  <p className="text-xs font-black uppercase tracking-[0.28em] text-emerald-700">
-                    3D Model Studio
+                  <p className="font-hud text-[10px] text-volt">
+                    Studio 05 — 3D Model Studio
                   </p>
-                  <h1 className="font-display mt-1 text-3xl font-black tracking-tight">
+                  <h1 className="font-display mt-2 text-3xl italic leading-[1] tracking-tight text-bone sm:text-4xl">
                     Your looks, in three dimensions.
                   </h1>
                 </div>
                 <button
-                  className="rounded-xl bg-zinc-950 px-4 py-3 text-sm font-black text-white transition active:translate-y-px disabled:opacity-60"
+                  className="btn-volt button-sheen rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-50"
                   disabled={isGenerating3D || !renderableLooks[0]}
                   onClick={() => void generate3DModel(renderableLooks[0])}
                   type="button"
@@ -5977,20 +6270,21 @@ export default function Home() {
                   Generate from latest 2D look
                 </button>
               </div>
-              <div className="h-[calc(100vh-300px)] min-h-[460px] overflow-hidden rounded-2xl bg-zinc-950 max-lg:h-[520px] max-md:h-[440px] max-md:min-h-0">
+              <div className="relative h-[calc(100vh-300px)] min-h-[460px] overflow-hidden rounded-2xl border border-[var(--line)] bg-black max-lg:h-[520px] max-md:h-[440px] max-md:min-h-0">
                 {active3DModelUrl ? (
                   <InteractiveMannequin
                     gender={profile.gender}
                     generatedModelUrl={activeViewerUrl || active3DModelUrl}
                   />
                 ) : (
-                  <div className="grid h-full place-items-center bg-zinc-950 px-6 text-center text-white">
-                    <div className="max-w-sm">
-                      <Box className="mx-auto text-emerald-400" size={34} />
-                      <h2 className="mt-4 text-2xl font-black">
+                  <div className="relative grid h-full place-items-center px-6 text-center">
+                    <div className="absolute inset-0 studio-grid opacity-50" aria-hidden />
+                    <div className="relative max-w-sm">
+                      <Box className="mx-auto text-volt" size={34} />
+                      <h2 className="font-display mt-4 text-2xl italic text-bone">
                         Select a completed 3D model to view it here.
                       </h2>
-                      <p className="mt-3 text-sm font-semibold leading-6 text-white/60">
+                      <p className="mt-3 text-sm font-medium leading-6 text-bone/50">
                         Completed 3D results open in this large viewer with orbit controls.
                       </p>
                     </div>
@@ -6030,30 +6324,28 @@ export default function Home() {
               />
 
               {selected3DJob && (
-                <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                  <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                    Job details
-                  </p>
-                  <div className="mt-3 space-y-2 text-sm font-bold text-zinc-600">
-                    <p>Status: {selected3DJob.status}</p>
-                    <p>Type: 3D model</p>
-                    <p>Provider: Tripo (image-to-3D)</p>
+                <div className="panel p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-hud text-[10px] text-bone/50">Job details</p>
+                    <StatusChip status={selected3DJob.status} />
+                  </div>
+                  <div className="font-hud mt-3 space-y-1.5 text-[10px] text-bone/55">
+                    <p>Type — 3D model</p>
+                    <p>Provider — Tripo image-to-3D</p>
                     {selected3DJob.sourceMeta?.lookId && (
-                      <p className="break-all text-xs font-semibold text-zinc-500">
-                        Source 2D look: {selected3DJob.sourceMeta.lookId}
+                      <p className="break-all normal-case tracking-normal text-bone/40">
+                        Source look: {selected3DJob.sourceMeta.lookId}
                       </p>
                     )}
                     {selected3DJob.sourceMeta?.outfitCategories?.length ? (
-                      <p className="text-xs font-semibold text-zinc-500">
-                        Outfit used: {selected3DJob.sourceMeta.outfitCategories.join(", ")}
-                      </p>
+                      <p>Outfit — {selected3DJob.sourceMeta.outfitCategories.join(", ")}</p>
                     ) : null}
                   </div>
                   {/* Mini preview: completed → 3D screenshot (lightest) or a
                       non-interactive mini viewer; generating → source 2D look;
                       failed → error; otherwise a clean placeholder. The big
                       rotatable viewer stays the only interactive one. */}
-                  <div className="mt-4 aspect-[4/5] w-full overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950">
+                  <div className="relative mt-4 aspect-[4/5] w-full overflow-hidden rounded-2xl border border-[var(--line)] bg-black">
                     {selected3DJob.status === "completed" && selected3DJob.resultThumbnailUrl ? (
                       <img
                         src={selected3DJob.resultThumbnailUrl}
@@ -6068,20 +6360,28 @@ export default function Home() {
                         className="h-full w-full"
                       />
                     ) : selected3DJob.status === "failed" ? (
-                      <div className="grid h-full place-items-center px-4 text-center text-xs font-black text-white/70">
+                      <div className="grid h-full place-items-center px-4 text-center text-xs font-bold text-bone/60">
                         3D generation failed.
                       </div>
                     ) : selected3DJob.sourceImageUrl &&
                       (selected3DJob.status === "generating" ||
                         selected3DJob.status === "queued" ||
                         selected3DJob.status === "texturing") ? (
-                      <img
-                        src={selected3DJob.sourceImageUrl}
-                        alt="Source 2D look (generating)"
-                        className="h-full w-full object-cover"
-                      />
+                      <>
+                        <img
+                          src={selected3DJob.sourceImageUrl}
+                          alt="Source 2D look (generating)"
+                          className="h-full w-full object-cover opacity-60"
+                        />
+                        <div className="scanline" />
+                        <div className="absolute inset-x-0 bottom-0 p-3 text-center">
+                          <p className="font-hud text-[9px] text-volt">
+                            Rendering 3D form…
+                          </p>
+                        </div>
+                      </>
                     ) : (
-                      <div className="grid h-full place-items-center px-4 text-center text-xs font-black text-white/70">
+                      <div className="grid h-full place-items-center px-4 text-center text-xs font-bold text-bone/60">
                         3D preview unavailable
                       </div>
                     )}
@@ -6089,14 +6389,15 @@ export default function Home() {
                   {selected3DJob.modelUrl && (
                     <div className="mt-4 grid grid-cols-2 gap-2">
                       <button
-                        className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                        className="btn-ghost inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
                         onClick={() => void download3DModel(selected3DJob)}
                         type="button"
                       >
+                        <Download size={13} />
                         Download
                       </button>
                       <button
-                        className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                        className="btn-ghost inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
                         onClick={() =>
                           void shareAsset({
                             id: selected3DJob.id,
@@ -6109,13 +6410,14 @@ export default function Home() {
                         }
                         type="button"
                       >
+                        <Share2 size={13} />
                         Share preview
                       </button>
                     </div>
                   )}
                   {getSource2DImageFor3DJob(selected3DJob) && (
                     <button
-                      className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition hover:border-zinc-300 active:translate-y-px"
+                      className="btn-ghost mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
                       onClick={() => openJobSource2DPreview(selected3DJob)}
                       type="button"
                     >
@@ -6126,20 +6428,20 @@ export default function Home() {
                   {/* Durable storage status — completed models are copied to
                       Supabase so they outlive Tripo's ~24h signed link. */}
                   {selected3DJob.status === "completed" && (
-                    <div className="mt-3 text-xs font-bold">
+                    <div className="mt-3 text-xs font-semibold">
                       {selected3DJob.durableModelStatus === "stored" ? (
-                        <p className="text-emerald-700">✓ Saved permanently to cloud storage.</p>
+                        <p className="text-volt">✓ Saved permanently to cloud storage.</p>
                       ) : selected3DJob.durableModelStatus === "copying" ? (
-                        <p className="text-zinc-500">Saving a permanent copy…</p>
+                        <p className="text-bone/50">Saving a permanent copy…</p>
                       ) : selected3DJob.durableModelStatus === "failed" ? (
                         <div className="space-y-2">
-                          <p className="text-amber-700">
+                          <p className="text-warn">
                             Model generated, but permanent storage failed. The temporary model
                             link may expire.
                           </p>
                           {selected3DJob.modelUrl && (
                             <button
-                              className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-black text-zinc-700 transition active:translate-y-px"
+                              className="btn-ghost rounded-xl px-3 py-2 text-xs font-bold"
                               onClick={() =>
                                 void persistModelDurably(selected3DJob.id, { notify: true })
                               }
@@ -6161,35 +6463,39 @@ export default function Home() {
             {/* Horizontal job carousel directly under the viewer. Many jobs scroll
                 sideways (overflow-x) instead of stacking and stretching the page
                 down. Selecting a card drives the main viewer + Job Details panel. */}
-            <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+            <div className="panel p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                    Queue
-                  </p>
-                  <h2 className="mt-1 text-2xl font-black">3D generation jobs</h2>
+                  <p className="font-hud text-[10px] text-volt">Queue</p>
+                  <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
+                    3D generation jobs
+                  </h2>
                 </div>
                 {threeDJobs.length > 0 && (
-                  <p className="text-xs font-semibold text-zinc-500">
-                    Scroll sideways to browse · tap a job to view it
+                  <p className="font-hud text-[9px] text-bone/40">
+                    Scroll sideways · Tap a job to view it
                   </p>
                 )}
               </div>
               {isGenerating3D && (
-                <div className="mt-3 rounded-2xl bg-[#e9f3ec] p-3 text-sm font-black text-emerald-900">
+                <div className="relative mt-3 overflow-hidden rounded-2xl border border-volt/30 bg-volt/[0.07] p-3 text-sm font-semibold text-volt">
+                  <span className="pulse-dot mr-2 inline-block h-1.5 w-1.5 rounded-full bg-volt align-middle" />
                   A 3D model is generating. Keep using the app — it appears here when ready.
                 </div>
               )}
               {threeDJobs.length ? (
                 <>
                 <div className="job-carousel mt-4 flex snap-x snap-proximity gap-4 overflow-x-auto overscroll-x-contain pb-2">
-                  {visibleThreeDJobs.map((job) => (
-                    <article
+                  {visibleThreeDJobs.map((job, jobIndex) => (
+                    <motion.article
                       key={job.id}
-                      className={`flex shrink-0 basis-[300px] snap-start flex-col rounded-2xl border bg-white p-4 shadow-sm transition sm:basis-[340px] ${
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.32, delay: Math.min(jobIndex * 0.05, 0.3) }}
+                      className={`flex shrink-0 basis-[300px] snap-start flex-col rounded-2xl border bg-ink-3 p-4 transition sm:basis-[340px] ${
                         selected3DJob?.id === job.id
-                          ? "border-zinc-950 ring-1 ring-zinc-950"
-                          : "border-zinc-200 hover:border-zinc-300"
+                          ? "border-volt ring-1 ring-volt"
+                          : "border-[var(--line)] hover:border-[var(--line-strong)]"
                       }`}
                     >
                       <button
@@ -6202,8 +6508,12 @@ export default function Home() {
                         {(() => {
                           const preview = get3DJobPreview(job);
                           if (!preview) return null;
+                          const jobActive =
+                            job.status === "queued" ||
+                            job.status === "generating" ||
+                            job.status === "texturing";
                           return (
-                            <div className="relative mb-3 overflow-hidden rounded-xl bg-zinc-950">
+                            <div className="relative mb-3 overflow-hidden rounded-xl border border-[var(--line)] bg-black">
                               <img
                                 src={preview.url}
                                 alt={
@@ -6211,22 +6521,25 @@ export default function Home() {
                                     ? "3D model render"
                                     : "Source 2D image"
                                 }
-                                className="aspect-[4/3] w-full object-contain"
+                                className={`aspect-[4/3] w-full object-contain ${
+                                  jobActive ? "opacity-60" : ""
+                                }`}
                               />
-                              <span className="absolute left-2 top-2 rounded-full bg-zinc-950/80 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.14em] text-white">
+                              {jobActive && <div className="scanline" />}
+                              <span className="font-hud absolute left-2 top-2 rounded-full bg-ink/80 px-2.5 py-1 text-[9px] text-bone backdrop-blur">
                                 {preview.source === "3d-render" ? "3D model" : "2D source"}
                               </span>
                             </div>
                           );
                         })()}
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-black">3D outfit model</p>
+                          <p className="text-sm font-bold text-bone">3D outfit model</p>
                           {renderStatusBadge(job.status)}
                         </div>
-                        <p className="mt-1 text-xs font-bold text-zinc-500">
+                        <p className="font-hud mt-1 text-[9px] text-bone/40">
                           {new Date(job.createdAt).toLocaleString()}
                         </p>
-                        <p className="mt-2 line-clamp-2 text-xs font-semibold leading-5 text-zinc-600">
+                        <p className="mt-2 line-clamp-2 text-xs font-medium leading-5 text-bone/55">
                           {job.message}
                         </p>
                       </button>
@@ -6235,27 +6548,29 @@ export default function Home() {
                           job.status === "queued" ||
                           job.status === "texturing") && (
                           <button
-                            className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition active:translate-y-px"
+                            className="btn-ghost inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-bone/70"
                             onClick={() => void refreshThreeDJob(job)}
                             type="button"
                           >
+                            <RefreshCw size={12} />
                             Refresh status
                           </button>
                         )}
                         {job.status === "failed" && (
                           <div className="grid grid-cols-2 gap-2">
                             <button
-                              className="rounded-xl border border-zinc-950 bg-zinc-950 px-3 py-2 text-xs font-black text-white transition active:translate-y-px"
+                              className="btn-bone rounded-xl px-3 py-2 text-xs font-bold"
                               onClick={() => retryThreeDJob(job)}
                               type="button"
                             >
                               Retry
                             </button>
                             <button
-                              className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-600 transition active:translate-y-px"
+                              className="btn-ghost inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-bone/70"
                               onClick={() => void refreshThreeDJob(job)}
                               type="button"
                             >
+                              <RefreshCw size={12} />
                               Refresh
                             </button>
                           </div>
@@ -6263,14 +6578,15 @@ export default function Home() {
                         {job.modelUrl && (
                           <div className="mt-2 grid grid-cols-2 gap-2">
                             <button
-                              className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                              className="btn-ghost inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
                               onClick={() => void download3DModel(job)}
                               type="button"
                             >
+                              <Download size={13} />
                               Download
                             </button>
                             <button
-                              className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
+                              className="btn-ghost inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
                               onClick={() =>
                                 void shareAsset({
                                   id: job.id,
@@ -6281,6 +6597,7 @@ export default function Home() {
                               }
                               type="button"
                             >
+                              <Share2 size={13} />
                               Share
                             </button>
                           </div>
@@ -6290,7 +6607,7 @@ export default function Home() {
                             valid source URL — never a broken/blank modal. */}
                         {getSource2DImageFor3DJob(job) && (
                           <button
-                            className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition hover:border-zinc-300 active:translate-y-px"
+                            className="btn-ghost mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
                             onClick={() => openJobSource2DPreview(job)}
                             type="button"
                           >
@@ -6298,11 +6615,11 @@ export default function Home() {
                             View 2D Model
                           </button>
                         )}
-                        <p className="mt-3 text-[11px] font-black uppercase tracking-[0.18em] text-zinc-400">
+                        <p className="font-hud mt-3 text-[9px] text-bone/30">
                           3D model job
                         </p>
                       </div>
-                    </article>
+                    </motion.article>
                   ))}
                 </div>
                 <GalleryExpandControls
@@ -6316,10 +6633,10 @@ export default function Home() {
                 />
                 </>
               ) : (
-                <div className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-white p-6 text-center">
-                  <Box className="mx-auto text-emerald-700" size={24} />
-                  <p className="mt-3 text-sm font-black">No 3D jobs yet.</p>
-                  <p className="mt-1 text-sm font-semibold text-zinc-500">
+                <div className="well mt-4 border-dashed p-6 text-center">
+                  <Box className="mx-auto text-volt" size={24} />
+                  <p className="mt-3 text-sm font-bold text-bone">No 3D jobs yet.</p>
+                  <p className="mt-1 text-sm font-medium text-bone/50">
                     Generate from a completed 2D look or the current outfit.
                   </p>
                 </div>
@@ -6330,45 +6647,55 @@ export default function Home() {
 
         {activePage === "closet" && (
           <section className="space-y-5">
-            <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-              <div className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                  <p className="text-xs font-black uppercase tracking-[0.28em] text-emerald-700">
-                    Virtual Closet
+            <div className="panel relative overflow-hidden p-6 sm:p-8">
+              <div
+                className="pointer-events-none absolute -right-28 -top-28 h-80 w-80 rounded-full bg-bone/[0.05] blur-3xl"
+                aria-hidden
+              />
+              <div className="relative flex flex-wrap items-end justify-between gap-5">
+                <div className="min-w-0">
+                  <p className="font-hud text-[10px] text-volt">
+                    Library — Virtual Closet
                   </p>
-                  <h1 className="font-display mt-2 text-4xl font-black tracking-tight">
-                    Reusable clothing library
+                  <h1 className="font-display mt-3 text-[42px] italic leading-[0.94] tracking-tight text-bone sm:text-6xl">
+                    The wardrobe
+                    <br />
+                    archive.
                   </h1>
-                  <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-zinc-600">
+                  <p className="mt-4 max-w-2xl text-sm font-medium leading-6 text-bone/55">
                     Uploads are grouped by category. Free closet items are temporary and
                     expire after the daily reset; Pro keeps items permanently until deleted.
                   </p>
-                  <p className="mt-2 text-sm font-black text-zinc-700">
+                  <p className="mt-2 text-sm font-semibold text-bone/75">
                     {isRegistered
                       ? "Your closet is saved to your account and available across devices."
                       : "Guest uploads are temporary and only available on this device."}
                   </p>
                   {!userIsPaid && (
-                    <p className="mt-2 text-sm font-black text-emerald-800">
-                      Temporary mini closet resets {nextFreeResetTime.toLocaleString()}.
+                    <p className="font-hud mt-2 text-[10px] text-volt">
+                      Temporary mini closet resets {nextFreeResetTime.toLocaleString()}
                     </p>
                   )}
                 </div>
-                <div className="min-w-[260px] rounded-2xl border border-zinc-200 bg-[#f7faf6] p-4">
-                  <div className="flex items-center justify-between text-sm font-black">
+                <div className="well min-w-[260px] p-4">
+                  <div className="flex items-center justify-between text-sm font-bold text-bone">
                     <span>Storage</span>
-                    <span>{formatBytes(usedClosetBytes)} / 300 MB</span>
+                    <span className="font-hud text-[10px] text-bone/60">
+                      {formatBytes(usedClosetBytes)} / 300 MB
+                    </span>
                   </div>
-                  <div className="mt-3 h-3 overflow-hidden rounded-full bg-white">
-                    <div
-                      className="h-full rounded-full bg-emerald-500"
-                      style={{
+                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-ink-4">
+                    <motion.div
+                      className="h-full rounded-full bg-volt"
+                      initial={{ width: 0 }}
+                      animate={{
                         width: `${Math.min(100, (usedClosetBytes / closetStorageLimitBytes) * 100)}%`,
                       }}
+                      transition={{ duration: 0.6, ease: "easeOut" }}
                     />
                   </div>
-                  <p className="mt-2 text-xs font-bold text-zinc-500">
-                    3 MB max per clothing upload.
+                  <p className="font-hud mt-2 text-[9px] text-bone/40">
+                    3 MB max per clothing upload
                   </p>
                 </div>
               </div>
@@ -6407,16 +6734,16 @@ export default function Home() {
               onManagePlan={openSettings}
             />
 
-            <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+            <div className="panel p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-2">
                   {(["All", ...clothingCategories] as ClosetPageFilter[]).map((filter) => (
                     <button
                       key={filter}
-                      className={`rounded-xl border px-4 py-2 text-sm font-black transition active:translate-y-px ${
+                      className={`font-hud rounded-full px-4 py-2 text-[10px] transition active:translate-y-px ${
                         activeClosetPageFilter === filter
-                          ? "border-zinc-950 bg-zinc-950 text-white"
-                          : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300"
+                          ? "bg-bone text-ink"
+                          : "border border-[var(--line)] bg-ink-3 text-bone/55 hover:border-[var(--line-strong)] hover:text-bone"
                       }`}
                       onClick={() => setActiveClosetPageFilter(filter)}
                       type="button"
@@ -6431,76 +6758,79 @@ export default function Home() {
                     </button>
                   ))}
                 </div>
-                <p className="text-sm font-bold text-zinc-500">
+                <p className="font-hud text-[9px] text-bone/40">
                   {filteredClosetItems.length} item{filteredClosetItems.length === 1 ? "" : "s"} shown
                 </p>
               </div>
 
               {filteredClosetItems.length ? (
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                  {filteredClosetItems.map((item) => (
-                    <article
-                      key={item.id}
-                      className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#f7faf6] shadow-sm"
-                    >
-                      <img
-                        src={item.imageUrl}
-                        alt={item.name}
-                        className="aspect-square w-full object-cover"
-                      />
-                      <div className="space-y-3 p-4">
-                        <div>
-                          <p className="truncate text-sm font-black">{item.name}</p>
-                          <p className="mt-1 text-xs font-bold text-zinc-500">
-                            {item.category} · {formatBytes(item.fileSize)}
-                          </p>
-                          <p className="mt-1 text-xs font-bold text-zinc-500">
-                            Uploaded {new Date(item.createdAt || Date.now()).toLocaleDateString()}
-                          </p>
-                          {item.temporary ? (
-                            <p className="mt-2 rounded-full bg-emerald-100 px-2 py-1 text-center text-[11px] font-black text-emerald-800">
-                              Temporary · resets in 24h
-                            </p>
-                          ) : isRegistered && item.storagePath ? (
-                            <p className="mt-2 rounded-full bg-emerald-100 px-2 py-1 text-center text-[11px] font-black text-emerald-800">
-                              Saved to your account
-                            </p>
-                          ) : isRegistered ? (
-                            <p className="mt-2 rounded-full bg-white px-2 py-1 text-center text-[11px] font-black text-zinc-500">
-                              Syncing to your account…
-                            </p>
-                          ) : (
-                            <p className="mt-2 rounded-full bg-white px-2 py-1 text-center text-[11px] font-black text-zinc-500">
-                              Guest item · this device only
-                            </p>
-                          )}
+                  {filteredClosetItems.map((item, itemIndex) => (
+                    <Reveal key={item.id} index={itemIndex}>
+                      <article className="editorial-card overflow-hidden rounded-2xl border border-[var(--line)] bg-ink-3">
+                        <div className="overflow-hidden bg-ink">
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="editorial-img aspect-square w-full object-cover"
+                          />
                         </div>
-                        <div className="grid grid-cols-[1fr_auto] gap-2">
-                          <button
-                            className="rounded-xl bg-zinc-950 px-3 py-2 text-xs font-black text-white transition active:translate-y-px"
-                            onClick={() => applyClosetItem(item)}
-                            type="button"
-                          >
-                            Use in 2D Studio
-                          </button>
-                          <button
-                            aria-label={`Delete ${item.name}`}
-                            className="grid h-9 w-9 place-items-center rounded-xl border border-zinc-200 bg-white text-zinc-600 transition active:translate-y-px"
-                            onClick={() => deleteClosetItem(item.id)}
-                            type="button"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                        <div className="space-y-3 p-4">
+                          <div>
+                            <p className="truncate text-sm font-bold text-bone">{item.name}</p>
+                            <p className="font-hud mt-1 text-[9px] text-bone/40">
+                              {item.category} · {formatBytes(item.fileSize)}
+                            </p>
+                            <p className="font-hud mt-1 text-[9px] text-bone/40">
+                              Uploaded {new Date(item.createdAt || Date.now()).toLocaleDateString()}
+                            </p>
+                            {item.temporary ? (
+                              <p className="font-hud mt-2 rounded-full border border-warn/35 bg-warn/10 px-2 py-1 text-center text-[9px] text-warn">
+                                Temporary · resets in 24h
+                              </p>
+                            ) : isRegistered && item.storagePath ? (
+                              <p className="font-hud mt-2 rounded-full border border-volt/35 bg-volt/10 px-2 py-1 text-center text-[9px] text-volt">
+                                Saved to your account
+                              </p>
+                            ) : isRegistered ? (
+                              <p className="font-hud mt-2 rounded-full border border-[var(--line)] bg-ink-4 px-2 py-1 text-center text-[9px] text-bone/50">
+                                Syncing to your account…
+                              </p>
+                            ) : (
+                              <p className="font-hud mt-2 rounded-full border border-[var(--line)] bg-ink-4 px-2 py-1 text-center text-[9px] text-bone/50">
+                                Guest item · this device only
+                              </p>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-[1fr_auto] gap-2">
+                            <button
+                              className="btn-bone rounded-xl px-3 py-2 text-xs font-bold"
+                              onClick={() => applyClosetItem(item)}
+                              type="button"
+                            >
+                              Use in 2D Studio
+                            </button>
+                            <button
+                              aria-label={`Delete ${item.name}`}
+                              className="btn-ghost grid h-9 w-9 place-items-center rounded-xl text-bone/60"
+                              onClick={() => deleteClosetItem(item.id)}
+                              type="button"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    </article>
+                      </article>
+                    </Reveal>
                   ))}
                 </div>
               ) : (
-                <div className="mt-5 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-10 text-center">
-                  <Sparkles className="mx-auto text-emerald-700" size={28} />
-                  <p className="mt-3 text-lg font-black">Your closet is empty.</p>
-                  <p className="mx-auto mt-2 max-w-md text-sm font-semibold leading-6 text-zinc-500">
+                <div className="well mt-5 border-dashed p-10 text-center">
+                  <Sparkles className="mx-auto text-volt" size={28} />
+                  <p className="font-display mt-3 text-xl italic text-bone">
+                    Your closet is empty.
+                  </p>
+                  <p className="mx-auto mt-2 max-w-md text-sm font-medium leading-6 text-bone/50">
                     Upload clothing in the 2D Studio to start building your AI wardrobe.
                   </p>
                 </div>
@@ -6512,37 +6842,37 @@ export default function Home() {
         {activePage === "settings" && (
           <section className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
             <div className="space-y-5">
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <p className="text-xs font-black uppercase tracking-[0.28em] text-emerald-700">
-                  Settings
-                </p>
-                <h1 className="mt-2 text-4xl font-black tracking-tight">
-                  Account, billing, and model preferences.
+              <div className="panel relative overflow-hidden p-6 sm:p-8">
+                <p className="font-hud text-[10px] text-volt">Settings</p>
+                <h1 className="font-display mt-3 text-4xl italic leading-[1] tracking-tight text-bone sm:text-5xl">
+                  Account, billing &amp; model preferences.
                 </h1>
               </div>
 
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <h2 className="text-2xl font-black">Account information</h2>
+              <div className="panel p-5 sm:p-6">
+                <h2 className="font-display text-2xl italic tracking-tight text-bone">
+                  Account information
+                </h2>
                 <div className="mt-4 grid gap-4 md:grid-cols-2">
-                  <label className="text-sm font-black">
+                  <label className="font-hud text-[10px] text-bone/50">
                     Name
                     <input
-                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      className="field mt-2 w-full px-4 py-3 text-sm font-semibold normal-case tracking-normal"
                       onChange={(event) => setProfile((current) => ({ ...current, name: event.target.value }))}
                       value={profile.name}
                     />
                   </label>
-                  <label className="text-sm font-black">
+                  <label className="font-hud text-[10px] text-bone/50">
                     Email
                     <input
-                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      className="field mt-2 w-full px-4 py-3 text-sm font-semibold normal-case tracking-normal"
                       onChange={(event) => setProfile((current) => ({ ...current, email: event.target.value }))}
                       value={profile.email}
                     />
                   </label>
                 </div>
                 <button
-                  className="mt-4 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm font-black transition active:translate-y-px"
+                  className="btn-ghost mt-4 rounded-xl px-4 py-3 text-sm font-bold"
                   onClick={() => setShowProfile(true)}
                   type="button"
                 >
@@ -6550,25 +6880,27 @@ export default function Home() {
                 </button>
               </div>
 
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <h2 className="text-2xl font-black">Model preferences</h2>
-                <p className="mt-2 text-sm font-semibold leading-6 text-zinc-600">
+              <div className="panel p-5 sm:p-6">
+                <h2 className="font-display text-2xl italic tracking-tight text-bone">
+                  Model preferences
+                </h2>
+                <p className="mt-2 text-sm font-medium leading-6 text-bone/50">
                   These details are optional and only included in prompts when you provide them.
                 </p>
                 <div className="mt-4 grid gap-4 md:grid-cols-2">
-                  <label className="text-sm font-black">
+                  <label className="font-hud text-[10px] text-bone/50">
                     Age
                     <input
-                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      className="field mt-2 w-full px-4 py-3 text-sm font-semibold normal-case tracking-normal"
                       onChange={(event) => setModelPreferences((current) => ({ ...current, age: event.target.value }))}
                       placeholder="Optional"
                       value={modelPreferences.age}
                     />
                   </label>
-                  <label className="text-sm font-black">
+                  <label className="font-hud text-[10px] text-bone/50">
                     Gender
                     <select
-                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      className="field mt-2 w-full px-4 py-3 text-sm font-semibold normal-case tracking-normal"
                       onChange={(event) => setProfile((current) => ({ ...current, gender: event.target.value as Profile["gender"] }))}
                       value={profile.gender}
                     >
@@ -6576,35 +6908,35 @@ export default function Home() {
                       <option>Man</option>
                     </select>
                   </label>
-                  <label className="text-sm font-black">
+                  <label className="font-hud text-[10px] text-bone/50">
                     Height
                     <input
-                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      className="field mt-2 w-full px-4 py-3 text-sm font-semibold normal-case tracking-normal"
                       onChange={(event) => setProfile((current) => ({ ...current, height: event.target.value }))}
                       value={profile.height}
                     />
                   </label>
-                  <label className="text-sm font-black">
+                  <label className="font-hud text-[10px] text-bone/50">
                     Weight
                     <input
-                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      className="field mt-2 w-full px-4 py-3 text-sm font-semibold normal-case tracking-normal"
                       onChange={(event) => setProfile((current) => ({ ...current, weight: event.target.value }))}
                       value={profile.weight}
                     />
                   </label>
-                  <label className="text-sm font-black">
+                  <label className="font-hud text-[10px] text-bone/50">
                     Skin tone
                     <input
-                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      className="field mt-2 w-full px-4 py-3 text-sm font-semibold normal-case tracking-normal"
                       onChange={(event) => setModelPreferences((current) => ({ ...current, skinTone: event.target.value }))}
                       placeholder="Optional"
                       value={modelPreferences.skinTone}
                     />
                   </label>
-                  <label className="text-sm font-black">
+                  <label className="font-hud text-[10px] text-bone/50">
                     Ethnicity / appearance
                     <select
-                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      className="field mt-2 w-full px-4 py-3 text-sm font-semibold normal-case tracking-normal"
                       onChange={(event) => setProfile((current) => ({ ...current, ethnicity: event.target.value as Profile["ethnicity"] }))}
                       value={profile.ethnicity}
                     >
@@ -6613,19 +6945,19 @@ export default function Home() {
                       ))}
                     </select>
                   </label>
-                  <label className="text-sm font-black">
+                  <label className="font-hud text-[10px] text-bone/50">
                     Body type / build
                     <input
-                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      className="field mt-2 w-full px-4 py-3 text-sm font-semibold normal-case tracking-normal"
                       onChange={(event) => setModelPreferences((current) => ({ ...current, bodyType: event.target.value }))}
                       placeholder="Optional"
                       value={modelPreferences.bodyType}
                     />
                   </label>
-                  <label className="text-sm font-black">
+                  <label className="font-hud text-[10px] text-bone/50">
                     Hair color / style
                     <input
-                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      className="field mt-2 w-full px-4 py-3 text-sm font-semibold normal-case tracking-normal"
                       onChange={(event) =>
                         setModelPreferences((current) => ({
                           ...current,
@@ -6636,10 +6968,10 @@ export default function Home() {
                       value={modelPreferences.hairStyle}
                     />
                   </label>
-                  <label className="text-sm font-black md:col-span-2">
+                  <label className="font-hud text-[10px] text-bone/50 md:col-span-2">
                     General style / aesthetic
                     <input
-                      className="mt-2 w-full rounded-2xl border border-zinc-200 bg-[#f7faf6] px-4 py-3 font-bold outline-none focus:border-zinc-950"
+                      className="field mt-2 w-full px-4 py-3 text-sm font-semibold normal-case tracking-normal"
                       maxLength={userInputCharLimit}
                       onChange={(event) =>
                         setModelPreferences((current) => ({
@@ -6653,7 +6985,7 @@ export default function Home() {
                   </label>
                 </div>
                 <button
-                  className="mt-5 rounded-2xl bg-zinc-950 px-5 py-3 text-sm font-black text-white transition active:translate-y-px"
+                  className="btn-volt button-sheen mt-5 rounded-2xl px-5 py-3 text-sm font-bold"
                   onClick={() => void saveProfile()}
                   type="button"
                 >
@@ -6663,45 +6995,45 @@ export default function Home() {
             </div>
 
             <aside className="space-y-5">
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <h2 className="text-2xl font-black">Billing</h2>
-                <div className="mt-4 rounded-2xl bg-[#f7faf6] p-4">
-                  <p className="text-sm font-black">Current plan</p>
-                  <p className="mt-1 text-3xl font-black">{planLabel}</p>
-                  <p className="mt-2 text-sm font-semibold text-zinc-600">
+              <div className="panel p-5 sm:p-6">
+                <h2 className="font-display text-2xl italic tracking-tight text-bone">Billing</h2>
+                <div className="well mt-4 p-4">
+                  <p className="font-hud text-[10px] text-bone/50">Current plan</p>
+                  <p className="font-display mt-1 text-3xl italic text-bone">{planLabel}</p>
+                  <p className="mt-2 text-sm font-medium text-bone/55">
                     {isPremium
                       ? "Paid users get unlimited 2D generations and 3 3D generations per day."
                       : "Free users get 3 2D generations daily and 1 3D generation weekly."}
                   </p>
                   <div className="mt-4 grid grid-cols-2 gap-2">
-                    <div className="rounded-xl bg-white p-3">
-                      <p className="text-xs font-black text-zinc-500">Weekly</p>
-                      <p className="mt-1 text-lg font-black">$4.99/week</p>
+                    <div className="rounded-xl border border-[var(--line)] bg-ink-3 p-3">
+                      <p className="font-hud text-[9px] text-bone/45">Weekly</p>
+                      <p className="mt-1 text-lg font-bold text-bone">$4.99/week</p>
                     </div>
-                    <div className="rounded-xl border border-emerald-300 bg-white p-3">
-                      <p className="text-xs font-black text-emerald-700">Monthly</p>
-                      <p className="mt-1 text-lg font-black">$17.99/month</p>
+                    <div className="rounded-xl border border-volt/40 bg-ink-3 p-3">
+                      <p className="font-hud text-[9px] text-volt">Monthly</p>
+                      <p className="mt-1 text-lg font-bold text-bone">$17.99/month</p>
                     </div>
                   </div>
                 </div>
                 <button
-                  className="mt-4 w-full rounded-2xl bg-zinc-950 px-5 py-3 text-sm font-black text-white transition active:translate-y-px"
+                  className="btn-bone mt-4 w-full rounded-2xl px-5 py-3 text-sm font-bold"
                   onClick={() => openUpgradeModal("save_outfit")}
                   type="button"
                 >
                   {isPremium ? "Manage plan" : "Manage billing"}
                 </button>
-                <div className="mt-3 rounded-xl border border-dashed border-zinc-300 bg-[#f7faf6] p-3">
-                  <p className="text-xs font-black text-zinc-700">
+                <div className="well mt-3 border-dashed p-3">
+                  <p className="text-xs font-bold text-bone/75">
                     Payments are not connected yet.
                   </p>
-                  <p className="mt-1 text-xs font-semibold text-zinc-500">
+                  <p className="mt-1 text-xs font-medium text-bone/45">
                     Subscriptions open soon. You won&apos;t be charged today.
                   </p>
                 </div>
                 {devProAvailable && (
                   <button
-                    className="mt-3 w-full rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3 text-sm font-black text-amber-800 transition active:translate-y-px"
+                    className="mt-3 w-full rounded-2xl border border-warn/35 bg-warn/[0.08] px-5 py-3 text-sm font-bold text-warn transition active:translate-y-px"
                     onClick={toggleDevPro}
                     type="button"
                   >
@@ -6710,32 +7042,28 @@ export default function Home() {
                 )}
               </div>
 
-              <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
-                <h2 className="text-2xl font-black">Usage</h2>
-                <div className="mt-4 grid gap-3 text-sm font-bold text-zinc-600">
-                  <div className="rounded-2xl bg-[#f7faf6] p-4">
-                    <p className="text-xs font-black uppercase tracking-[0.18em] text-zinc-500">
-                      2D today
-                    </p>
-                    <p className="mt-1 text-2xl font-black text-zinc-950">
+              <div className="panel p-5 sm:p-6">
+                <h2 className="font-display text-2xl italic tracking-tight text-bone">Usage</h2>
+                <div className="mt-4 grid gap-3">
+                  <div className="well p-4">
+                    <p className="font-hud text-[10px] text-bone/50">2D today</p>
+                    <p className="font-display mt-1 text-2xl italic text-bone">
                       {userIsPaid ? "Unlimited" : `${planUsage.twoDGenerationCountForDate} / 3`}
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-[#f7faf6] p-4">
-                    <p className="text-xs font-black uppercase tracking-[0.18em] text-zinc-500">
+                  <div className="well p-4">
+                    <p className="font-hud text-[10px] text-bone/50">
                       3D {userIsPaid ? "today" : "this week"}
                     </p>
-                    <p className="mt-1 text-2xl font-black text-zinc-950">
+                    <p className="font-display mt-1 text-2xl italic text-bone">
                       {userIsPaid
                         ? `${planUsage.paid3DGenerationCountForDate} / 3`
                         : `${planUsage.free3DGenerationCountForWeek} / 1`}
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-[#f7faf6] p-4">
-                    <p className="text-xs font-black uppercase tracking-[0.18em] text-zinc-500">
-                      Closet storage
-                    </p>
-                    <p className="mt-1 text-2xl font-black text-zinc-950">
+                  <div className="well p-4">
+                    <p className="font-hud text-[10px] text-bone/50">Closet storage</p>
+                    <p className="font-display mt-1 text-2xl italic text-bone">
                       {formatBytes(usedClosetBytes)} / 300 MB
                     </p>
                   </div>
@@ -6744,343 +7072,11 @@ export default function Home() {
             </aside>
           </section>
         )}
-      </div>
-    </main>
-  );
 
-  /*
-  return (
-    <main className="min-h-screen bg-[#eef2ee] text-zinc-950">
-      {showProfile && (
-        <ProfileModal
-          authUser={authUser}
-          onEmailAuth={signInOrRegisterWithEmail}
-          onForgotPassword={sendPasswordReset}
-          onGuestEnter={enterAsGuest}
-          onGoogleSignIn={signInWithGoogle}
-          onSignOut={signOut}
-          profile={profile}
-          setProfile={setProfile}
-          onClose={saveProfile}
-        />
-      )}
-      {upgradeReason && (
-        <SubscriptionModal
-          onClose={closeUpgradeModal}
-          onStartMonthly={handleStartMonthlySubscription}
-          onStartWeekly={handleStartWeeklySubscription}
-          reason={upgradeReason}
-        />
-      )}
-      {isClosetOpen && (
-        <ClosetPickerModal
-          activeCategory={activeClosetCategory}
-          items={closetItems}
-          onApply={applySelectedClosetItemsToModel}
-          onClose={closeClosetPicker}
-          onToggleItem={toggleClosetItemSelection}
-          searchQuery={closetSearchQuery}
-          selectedIds={selectedClosetItemIds}
-          setActiveCategory={setActiveClosetCategory}
-          setSearchQuery={setClosetSearchQuery}
-        />
-      )}
-
-      <div className="mx-auto flex h-screen max-w-[1560px] flex-col overflow-hidden px-3 py-3 sm:px-4 max-md:h-auto max-md:min-h-screen max-md:overflow-auto">
-        <header className="flex shrink-0 flex-col gap-2 border-b border-zinc-200 pb-3 md:min-h-[72px] lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="grid h-10 w-10 place-items-center rounded-lg bg-zinc-950 text-white shadow-xl shadow-zinc-950/15">
-              <Sparkles className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
-                Virtual wardrobe
-              </p>
-              <h1 className="text-2xl font-black tracking-normal">AI model try-on studio</h1>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setShowProfile(true)}
-              className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-700 shadow-sm active:translate-y-1 active:shadow-inner"
-            >
-              {profile.email || "Connect Gmail"}
-            </button>
-            {authUser && (
-              <button
-                onClick={signOut}
-                className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-700 shadow-sm active:translate-y-1 active:shadow-inner"
-              >
-                Sign out
-              </button>
-            )}
-            <button
-              onClick={openClosetPicker}
-              className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-700 shadow-sm active:translate-y-1 active:shadow-inner"
-            >
-              Closet
-            </button>
-            <div className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-zinc-700 shadow-sm">
-              {profile.gender} · {profile.ethnicity}
-            </div>
-          </div>
-        </header>
-
-        <div className="grid min-h-0 flex-1 gap-4 py-3 xl:grid-cols-[minmax(0,0.95fr)_440px] max-xl:overflow-auto max-xl:pb-6">
-          <section className="relative min-h-0 overflow-hidden rounded-xl bg-zinc-950 shadow-2xl shadow-zinc-950/20 max-xl:min-h-[620px] max-md:min-h-[520px]">
-            <div className="absolute inset-0 runway-surface" />
-            <div className="relative flex h-full min-h-0 flex-col">
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 py-3 text-white">
-                <div />
-                <div className="flex gap-2">
-                  {(["Woman", "Man"] as const).map((gender) => (
-                    <button
-                      key={gender}
-                      onClick={() => {
-                        setProfile({ ...profile, gender });
-                        setGeneratedModelUrl("");
-                      }}
-                      className={`rounded-md border px-3 py-2 text-xs font-black transition active:translate-y-1 active:shadow-inner ${
-                        profile.gender === gender
-                          ? "border-emerald-300 bg-emerald-300 text-zinc-950"
-                          : "border-white/10 bg-zinc-950/55 text-white hover:bg-zinc-950/70"
-                      }`}
-                    >
-                      {gender}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <InteractiveMannequin
-                generatedModelUrl={generatedModelUrl}
-                gender={profile.gender}
-              />
-            </div>
-          </section>
-
-          <aside className="min-h-0 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-3 shadow-sm max-xl:overflow-visible">
-            <section>
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-zinc-500">
-                Try-on setup
-              </p>
-              <h2 className="text-lg font-black">Build the reference</h2>
-
-              <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
-                {clothingCategories.map((category) => (
-                  <button
-                    key={category}
-                    onClick={() => setSelectedCategory(category)}
-                    className={`min-h-10 shrink-0 rounded-full border px-4 py-2 text-center text-xs font-black transition active:translate-y-1 active:shadow-inner ${
-                      selectedCategory === category
-                        ? "border-zinc-950 bg-zinc-950 text-white"
-                        : "border-zinc-200 bg-zinc-50 text-zinc-700 hover:bg-white"
-                    }`}
-                  >
-                    {category}
-                  </button>
-                ))}
-              </div>
-
-              <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-white px-4 py-4 text-center transition hover:border-zinc-950 hover:bg-zinc-50 active:translate-y-1 active:shadow-inner">
-                  <span className="grid h-10 w-10 place-items-center rounded-lg bg-zinc-950 text-white">
-                    <UploadCloud className="h-5 w-5" />
-                  </span>
-                  <span className="mt-3 block text-sm font-black">
-                    {isUploadingClothing ? "Adding image..." : "Upload clothing image"}
-                  </span>
-                  <span className="mt-1 block text-xs font-bold leading-5 text-zinc-500">
-                    Drag and drop or click to upload. Use this item for the current try-on.
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    disabled={isUploadingClothing}
-                    onChange={(event) => handleClothingUpload(event.currentTarget.files)}
-                  />
-                </label>
-                <button
-                  onClick={openClosetPicker}
-                  className="mt-3 flex h-11 w-full items-center justify-center rounded-md border border-zinc-200 bg-white px-3 text-sm font-black text-zinc-800 shadow-sm hover:bg-zinc-50 active:translate-y-1 active:shadow-inner"
-                >
-                  Choose from closet
-                </button>
-                <div className="mt-3 rounded-lg border border-zinc-200 bg-white p-3">
-                  <button
-                    onClick={handleSaveToCloset}
-                    className="flex h-11 w-full items-center justify-center rounded-md border border-zinc-200 bg-white px-3 text-sm font-black text-zinc-900 shadow-sm hover:bg-zinc-50 active:translate-y-1 active:shadow-inner"
-                  >
-                    Save to closet
-                  </button>
-                  <p className="mt-2 text-xs font-bold leading-5 text-zinc-500">
-                    Saving clothing for future reuse requires premium.
-                  </p>
-                </div>
-              </div>
-
-              <CurrentOutfitReferences items={Object.values(outfit)} />
-
-              <div className="mt-4">
-                <div className="flex items-center justify-between gap-3">
-                  <label className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
-                    Clothing notes
-                  </label>
-                  <span className="text-[11px] font-black text-zinc-400">
-                    {clothingNotes.length} / {userInputCharLimit}
-                  </span>
-                </div>
-                <textarea
-                  value={clothingNotes}
-                  maxLength={userInputCharLimit}
-                  onChange={(event) =>
-                    setClothingNotes(event.target.value.slice(0, userInputCharLimit))
-                  }
-                  className="mt-2 min-h-20 w-full resize-none rounded-md border border-zinc-200 bg-zinc-50 px-3 py-3 text-sm font-semibold outline-none transition focus:border-zinc-950 focus:bg-white"
-                  placeholder="Describe the item, fit, color, or outfit idea..."
-                />
-              </div>
-
-              <div className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-                <p className="text-xs font-black uppercase tracking-[0.16em] text-zinc-500">
-                  Model preferences
-                </p>
-                <p className="mt-1 text-xs font-bold leading-5 text-zinc-500">
-                  Optional: customize the AI model. Leave blank for a neutral fashion model.
-                </p>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <input
-                    value={modelPreferences.bodyType}
-                    onChange={(event) =>
-                      setModelPreferences((current) => ({
-                        ...current,
-                        bodyType: event.target.value.slice(0, 80),
-                      }))
-                    }
-                    className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-xs font-bold outline-none focus:border-zinc-950"
-                    placeholder="Body build"
-                  />
-                  <input
-                    value={modelPreferences.hairStyle}
-                    onChange={(event) =>
-                      setModelPreferences((current) => ({
-                        ...current,
-                        hairStyle: event.target.value.slice(0, 80),
-                      }))
-                    }
-                    className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-xs font-bold outline-none focus:border-zinc-950"
-                    placeholder="Hair"
-                  />
-                  <input
-                    value={modelPreferences.skinTone}
-                    onChange={(event) =>
-                      setModelPreferences((current) => ({
-                        ...current,
-                        skinTone: event.target.value.slice(0, 80),
-                      }))
-                    }
-                    className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-xs font-bold outline-none focus:border-zinc-950"
-                    placeholder="Skin tone"
-                  />
-                  <input
-                    value={modelPreferences.styleAesthetic}
-                    onChange={(event) =>
-                      setModelPreferences((current) => ({
-                        ...current,
-                        styleAesthetic: event.target.value.slice(0, 120),
-                      }))
-                    }
-                    className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-xs font-bold outline-none focus:border-zinc-950"
-                    placeholder="Style aesthetic"
-                  />
-                </div>
-              </div>
-
-              <button
-                onClick={generateTryOn}
-                disabled={isGenerating}
-                className="button-sheen mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-zinc-950 px-3 text-sm font-black text-white shadow-lg shadow-zinc-950/15 hover:bg-zinc-800 active:translate-y-1 active:shadow-inner disabled:cursor-wait disabled:opacity-70"
-              >
-                <WandSparkles className="h-4 w-4" />
-                {isGenerating ? "Generating..." : "Generate virtual try-on preview"}
-              </button>
-
-              <button
-                onClick={() => void generate3DModel()}
-                disabled={isGenerating3D}
-                className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-md border border-zinc-200 bg-white px-3 text-sm font-black text-zinc-900 shadow-sm hover:bg-zinc-50 active:translate-y-1 active:shadow-inner disabled:cursor-wait disabled:opacity-70"
-              >
-                <WandSparkles className="h-4 w-4" />
-                {isGenerating3D ? "Building 3D..." : "Generate full-body 3D outfit model"}
-              </button>
-              <p className="mt-2 text-xs font-bold leading-5 text-zinc-500">
-                Virtual try-on creates a rendered wardrobe preview. The 3D outfit model creates a rotatable full-body result.
-              </p>
-
-              {generationMessage && (
-                <p className="mt-2 rounded-lg bg-zinc-50 p-2 text-xs font-bold leading-5 text-zinc-600">
-                  {generationMessage}
-                </p>
-              )}
-
-              {generatedImageUrl && (
-                <img
-                  src={generatedImageUrl}
-                  alt="Generated virtual try-on wardrobe preview"
-                  className="mt-2 max-h-[34vh] w-full rounded-lg border border-zinc-200 object-contain"
-                />
-              )}
-
-            </section>
-            <section className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-zinc-500">
-                Stylist
-              </p>
-              <h2 className="text-xl font-black">Closet chat</h2>
-              <div className="mt-2 rounded-lg border border-zinc-200 bg-white p-2 text-xs font-semibold leading-5 text-zinc-600">
-                <Bot className="mb-2 h-5 w-5 text-zinc-500" />
-                {isPremium
-                  ? "Upload closet pieces, then ask for a summer outfit, date look, or casual day fit."
-                  : "Premium feature. Upgrade to have AI create outfits from your closet."}
-              </div>
-              <textarea
-                disabled={!isPremium}
-                className="mt-2 min-h-16 w-full resize-none rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-zinc-950"
-                placeholder="I want a summer outfit..."
-              />
-              {outfitCreatorIsPaywalled && !isPremium && (
-                <button
-                  onClick={() => openUpgradeModal("reuse_clothing")}
-                  className="mt-2 w-full rounded-md bg-zinc-950 px-3 py-2 text-sm font-black text-white active:translate-y-1 active:shadow-inner"
-                >
-                  Upgrade to unlock
-                </button>
-              )}
-            </section>
-
-            <section className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-[11px] font-bold leading-4 text-zinc-500">
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-zinc-400">
-                Model source
-              </p>
-              <a
-                href={mannequinModels[profile.gender].sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-1 inline text-xs font-black text-zinc-700 underline-offset-4 hover:underline"
-              >
-                {mannequinModels[profile.gender].name}
-              </a>
-              <p className="mt-1">
-                By {mannequinModels[profile.gender].author} on Sketchfab.{" "}
-                {mannequinModels[profile.gender].credit}.
-              </p>
-            </section>
-          </aside>
+        </AnimatedPage>
+        </AnimatePresence>
         </div>
       </div>
     </main>
   );
-  */
 }

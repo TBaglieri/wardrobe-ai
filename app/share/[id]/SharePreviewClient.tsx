@@ -18,7 +18,7 @@ type LegacyPayload = {
 };
 
 const PREVIEW_CLASSES =
-  "relative aspect-[4/5] max-h-[68vh] min-h-[320px] w-full overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-950 lg:aspect-auto lg:h-full lg:min-h-[440px]";
+  "relative aspect-[4/5] max-h-[68vh] min-h-[320px] w-full overflow-hidden rounded-2xl border border-[var(--line)] bg-black lg:aspect-auto lg:h-full lg:min-h-[440px]";
 
 /**
  * Renders the shared asset as the page's focal point. Preview data arrives as
@@ -54,7 +54,7 @@ export function SharePreviewClient({ id, kind, imageUrl, modelUrl, title }: Prop
         <model-viewer
           auto-rotate
           camera-controls
-          className="h-full w-full bg-zinc-950"
+          className="h-full w-full bg-black"
           exposure="1"
           shadow-intensity="0.45"
           src={resolvedModel}
@@ -84,10 +84,10 @@ export function SharePreviewClient({ id, kind, imageUrl, modelUrl, title }: Prop
   }
 
   return (
-    <div className={`${PREVIEW_CLASSES} grid place-items-center bg-[#0b0f0c] px-6`}>
+    <div className={`${PREVIEW_CLASSES} grid place-items-center px-6`}>
       <div className="text-center">
-        <p className="text-sm font-black text-white">Preview unavailable</p>
-        <p className="mx-auto mt-2 max-w-xs text-sm font-semibold leading-6 text-zinc-400">
+        <p className="font-display text-lg italic text-bone">Preview unavailable</p>
+        <p className="mx-auto mt-2 max-w-xs text-sm font-medium leading-6 text-bone/50">
           This wardrobe link doesn’t include a saved render. Create your own look
           to generate a shareable preview.
         </p>

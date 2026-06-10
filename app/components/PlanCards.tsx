@@ -25,13 +25,13 @@ export function UsageMeter({ used, limit, unit }: UsageRow) {
 
   return (
     <div className="w-full">
-      <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200">
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink-4">
         <div
-          className={`h-full rounded-full transition-all ${full ? "bg-zinc-900" : "bg-emerald-500"}`}
+          className={`h-full rounded-full transition-all ${full ? "bg-bone/40" : "bg-volt"}`}
           style={{ width: `${pct}%` }}
         />
       </div>
-      <p className="mt-1 text-[11px] font-bold text-zinc-500">
+      <p className="font-hud mt-1.5 text-[10px] text-bone/45">
         {used}
         {unit ? ` ${unit}` : ""} / {limit}
         {unit ? ` ${unit}` : ""}
@@ -71,16 +71,14 @@ export function PlanUsageCard({
   const planTag = page === "2d" ? "2D Studio" : page === "3d" ? "3D Studio" : "Closet";
 
   return (
-    <div className="rounded-3xl border border-zinc-200 bg-[#fbfcf9] p-5 shadow-sm">
+    <div className="panel p-5">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-black uppercase tracking-[0.22em] text-zinc-500">
-          {planTag} plan
-        </p>
+        <p className="font-hud text-[10px] text-bone/50">{planTag} · Plan</p>
         <span
-          className={`rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-[0.16em] ${
+          className={`font-hud rounded-full border px-2.5 py-1 text-[10px] ${
             isPro
-              ? "bg-emerald-100 text-emerald-700"
-              : "bg-zinc-100 text-zinc-600"
+              ? "border-volt/40 bg-volt/15 text-volt"
+              : "border-[var(--line)] bg-ink-4 text-bone/60"
           }`}
         >
           {isPro ? "Pro" : "Free"}
@@ -88,29 +86,31 @@ export function PlanUsageCard({
       </div>
 
       {headlineStat && (
-        <p className="mt-3 text-2xl font-black tracking-tight text-zinc-900">{headlineStat}</p>
+        <p className="font-display mt-3 text-2xl italic tracking-tight text-bone">
+          {headlineStat}
+        </p>
       )}
       {supportLine && (
-        <p className="mt-1 text-sm font-bold text-emerald-700">{supportLine}</p>
+        <p className="mt-1 text-sm font-semibold text-volt/90">{supportLine}</p>
       )}
 
       {rows && rows.length > 0 && (
         <div className="mt-4 space-y-3">
           {rows.map((row) => (
             <div key={row.label}>
-              <div className="flex items-center justify-between text-xs font-black text-zinc-600">
+              <div className="flex items-center justify-between text-xs font-bold text-bone/70">
                 <span>{row.label}</span>
-                <span className="text-zinc-400">
+                <span className="font-hud text-[10px] text-bone/40">
                   {row.used}
                   {row.unit ? ` ${row.unit}` : ""} / {row.limit}
                   {row.unit ? ` ${row.unit}` : ""}
                 </span>
               </div>
-              <div className="mt-1">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200">
+              <div className="mt-1.5">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink-4">
                   <div
                     className={`h-full rounded-full transition-all ${
-                      clampPct(row.used, row.limit) >= 100 ? "bg-zinc-900" : "bg-emerald-500"
+                      clampPct(row.used, row.limit) >= 100 ? "bg-bone/40" : "bg-volt"
                     }`}
                     style={{ width: `${clampPct(row.used, row.limit)}%` }}
                   />
@@ -121,14 +121,16 @@ export function PlanUsageCard({
         </div>
       )}
 
-      {note && <p className="mt-3 text-xs font-semibold leading-5 text-zinc-500">{note}</p>}
+      {note && (
+        <p className="mt-3 text-xs font-medium leading-5 text-bone/45">{note}</p>
+      )}
 
       {isPro ? (
         onManagePlan && (
           <button
             type="button"
             onClick={onManagePlan}
-            className="mt-4 w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm font-black text-zinc-800 shadow-sm transition hover:border-zinc-300 active:translate-y-px"
+            className="btn-ghost mt-4 w-full rounded-xl px-4 py-3 text-sm font-bold"
           >
             Manage plan
           </button>
@@ -137,7 +139,7 @@ export function PlanUsageCard({
         <button
           type="button"
           onClick={onUpgrade}
-          className="button-sheen mt-4 w-full rounded-xl bg-zinc-950 px-4 py-3 text-sm font-black text-white shadow-lg shadow-zinc-950/10 transition hover:bg-zinc-800 active:translate-y-px"
+          className="btn-volt button-sheen mt-4 w-full rounded-xl px-4 py-3 text-sm font-bold"
         >
           {ctaLabel}
         </button>

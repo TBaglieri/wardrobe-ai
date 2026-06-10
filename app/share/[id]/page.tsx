@@ -68,8 +68,10 @@ export default async function SharePreviewPage({
   const kindLabel = data.kind === "3d" ? "3D model" : "2D preview";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#eef2ee] via-[#f4f7f3] to-[#e7efe8] px-4 py-6 text-zinc-950 sm:px-6 lg:py-10">
-      <section className="grid w-full max-w-6xl gap-6 overflow-hidden rounded-3xl border border-zinc-200 bg-white p-4 shadow-2xl shadow-zinc-950/10 sm:p-6 lg:grid-cols-[1.35fr_1fr] lg:gap-8 lg:p-8">
+    <main className="relative flex min-h-screen items-center justify-center bg-ink px-4 py-6 text-bone sm:px-6 lg:py-10">
+      <div className="atelier-stagelight" aria-hidden />
+      <div className="atelier-grain" aria-hidden />
+      <section className="panel relative z-10 grid w-full max-w-6xl gap-6 overflow-hidden p-4 shadow-2xl shadow-black/60 sm:p-6 lg:grid-cols-[1.35fr_1fr] lg:gap-8 lg:p-8">
         {/* Focal point: the generated model / look */}
         <div className="order-1 lg:order-none">
           <SharePreviewClient
@@ -84,27 +86,27 @@ export default async function SharePreviewPage({
         {/* Wardrobe information, immediately visible beside the preview */}
         <div className="order-2 flex flex-col lg:order-none lg:py-2">
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-emerald-700">
+            <span className="font-hud inline-flex items-center rounded-full border border-volt/40 bg-volt/10 px-3 py-1 text-[10px] text-volt">
               Shared {kindLabel}
             </span>
           </div>
 
-          <h1 className="mt-4 text-3xl font-black leading-[1.05] tracking-tight sm:text-4xl xl:text-5xl">
+          <h1 className="font-display mt-4 text-3xl italic leading-[1.02] tracking-tight sm:text-4xl xl:text-5xl">
             {data.title}
           </h1>
 
-          <p className="mt-3 text-sm font-semibold leading-6 text-zinc-600 sm:text-base">
+          <p className="mt-3 text-sm font-medium leading-6 text-bone/60 sm:text-base">
             {data.description}
           </p>
 
           <ul className="mt-5 grid gap-2 sm:grid-cols-1">
-            {FEATURES.map((feature) => (
+            {FEATURES.map((feature, index) => (
               <li
                 key={feature}
-                className="flex items-center gap-2.5 rounded-xl border border-zinc-200 bg-[#f7faf6] px-3.5 py-2.5 text-sm font-bold text-zinc-800"
+                className="well flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-bone/85"
               >
-                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-600 text-[11px] font-black text-white">
-                  ✓
+                <span className="font-hud grid h-5 w-5 shrink-0 place-items-center rounded-full bg-volt text-[10px] text-ink">
+                  {index + 1}
                 </span>
                 {feature}
               </li>
@@ -113,13 +115,13 @@ export default async function SharePreviewPage({
 
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center lg:mt-auto">
             <Link
-              className="inline-flex flex-1 items-center justify-center rounded-2xl bg-zinc-950 px-6 py-3.5 text-sm font-black text-white transition hover:bg-zinc-800 active:translate-y-px"
+              className="btn-volt button-sheen inline-flex flex-1 items-center justify-center rounded-2xl px-6 py-3.5 text-sm font-bold"
               href="/"
             >
               Try Wardrobe AI
             </Link>
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-zinc-400">
-              ID&nbsp;<span className="text-zinc-500">{id.slice(0, 8)}</span>
+            <p className="font-hud text-[10px] text-bone/35">
+              ID&nbsp;<span className="text-bone/55">{id.slice(0, 8)}</span>
             </p>
           </div>
         </div>

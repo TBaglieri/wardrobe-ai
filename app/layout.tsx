@@ -1,14 +1,31 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces } from "next/font/google";
+import { Fraunces, IBM_Plex_Mono, Schibsted_Grotesk } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { getSiteUrl } from "@/lib/share-link";
 
-// Editorial display serif for studio headlines + the wordmark (used through
-// the .font-display utility in globals.css). Self-hosted by next/font.
+// ATELIER type system — three voices:
+//   Fraunces          → editorial luxury serif (headlines, wordmark, big numerals)
+//   Schibsted Grotesk → modern body / UI voice
+//   IBM Plex Mono     → studio HUD layer (eyebrows, statuses, index numbers)
+// All self-hosted by next/font.
 const fraunces = Fraunces({
   subsets: ["latin"],
   variable: "--font-display",
+  display: "swap",
+  style: ["normal", "italic"],
+});
+
+const schibsted = Schibsted_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-body",
+  display: "swap",
+});
+
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-mono-hud",
   display: "swap",
 });
 
@@ -25,6 +42,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#0b0b0e",
 };
 
 export default function RootLayout({
@@ -33,7 +51,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`h-full antialiased ${fraunces.variable}`}>
+    <html
+      lang="en"
+      className={`h-full antialiased ${fraunces.variable} ${schibsted.variable} ${plexMono.variable}`}
+    >
       <body className="min-h-full flex flex-col">
         {children}
         <Script

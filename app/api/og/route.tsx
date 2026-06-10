@@ -25,30 +25,34 @@ export async function GET(request: Request) {
           width: "100%",
           height: "100%",
           padding: "72px",
-          background: "linear-gradient(135deg, #0b0f0c 0%, #11241a 100%)",
-          color: "#ffffff",
-          fontFamily: "sans-serif",
+          background:
+            "radial-gradient(900px 500px at 12% -8%, rgba(242,238,227,0.08), transparent 60%), radial-gradient(700px 480px at 92% 110%, rgba(200,250,61,0.10), transparent 55%), #0b0b0e",
+          color: "#f2eee3",
+          fontFamily: "Georgia, serif",
         }}
       >
         <div
           style={{
             display: "flex",
-            fontSize: 26,
+            fontSize: 24,
             letterSpacing: 8,
             textTransform: "uppercase",
-            fontWeight: 800,
-            color: "#34d399",
+            fontWeight: 700,
+            color: "#c8fa3d",
+            fontFamily: "monospace",
           }}
         >
-          Wardrobe AI · Shared {kind}
+          Wardrobe—AI · Shared {kind}
         </div>
         <div
           style={{
             display: "flex",
-            fontSize: 86,
-            fontWeight: 900,
-            lineHeight: 1.05,
-            maxWidth: "900px",
+            fontSize: 88,
+            fontWeight: 700,
+            fontStyle: "italic",
+            lineHeight: 1.02,
+            maxWidth: "940px",
+            letterSpacing: -2,
           }}
         >
           {title}
@@ -56,12 +60,36 @@ export async function GET(request: Request) {
         <div
           style={{
             display: "flex",
-            fontSize: 30,
-            fontWeight: 600,
-            color: "#a7b3ac",
+            alignItems: "center",
+            justifyContent: "space-between",
+            width: "100%",
+            borderTop: "1px solid rgba(242,238,227,0.18)",
+            paddingTop: "28px",
           }}
         >
-          Build your AI wardrobe — upload clothing, preview 2D looks, generate 3D models.
+          <div
+            style={{
+              display: "flex",
+              fontSize: 26,
+              fontWeight: 500,
+              color: "rgba(242,238,227,0.6)",
+              fontFamily: "sans-serif",
+            }}
+          >
+            Build your AI wardrobe — 2D looks, campaign shots, 3D models.
+          </div>
+          <div
+            style={{
+              display: "flex",
+              fontSize: 22,
+              letterSpacing: 6,
+              textTransform: "uppercase",
+              color: "rgba(242,238,227,0.45)",
+              fontFamily: "monospace",
+            }}
+          >
+            The Studio
+          </div>
         </div>
       </div>
     ),
