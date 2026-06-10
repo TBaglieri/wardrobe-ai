@@ -16,3 +16,28 @@ export function isRenderableImageUrl(url: unknown): url is string {
   if (/(localhost|127\.0\.0\.1)/i.test(u)) return false;
   return true;
 }
+
+/**
+ * Resolve the 2D source image behind a 3D job, across the field names different
+ * job shapes/versions use. Returns the first candidate that passes
+ * isRenderableImageUrl, or null when the job has no valid 2D source — callers
+ * must hide their "View 2D Model" action in that case (never open an empty
+ * modal).
+ */
+export function getSource2DImageFor3DJob(job: {
+  source2DImageUrl?: string;
+  sourceImageUrl?: string;
+  inputImageUrl?: string;
+  fallbackPreviewImageUrl?: string;
+}): string | null {
+  const candidates = [
+    job.source2DImageUrl,
+    job.sourceImageUrl,
+    job.inputImageUrl,
+    job.fallbackPreviewImageUrl,
+  ];
+  for (const candidate of candidates) {
+    if (isRenderableImageUrl(candidate)) return candidate;
+  }
+  return null;
+}

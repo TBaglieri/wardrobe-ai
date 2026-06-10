@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
   Box,
+  ChevronDown,
+  ChevronUp,
   Download,
   Eye,
   EyeOff,
@@ -18,6 +20,7 @@ import {
   WandSparkles,
 } from "lucide-react";
 import { CenterToast, EMPTY_TOAST, type ToastState, type ToastType } from "@/app/components/CenterToast";
+import { ImagePreviewModal } from "@/app/components/ImagePreviewModal";
 import {
   type BillingInterval,
   isDevProToggleAvailable,
@@ -33,7 +36,19 @@ import {
   shouldShowPremiumWelcome,
   welcomeGreeting,
 } from "@/lib/account";
-import { isRenderableImageUrl } from "@/lib/image-url";
+import { getSource2DImageFor3DJob, isRenderableImageUrl } from "@/lib/image-url";
+import {
+  deleteCloudClosetItems,
+  fetchCloud3DJobs,
+  fetchCloudClosetItems,
+  fetchCloudLooks,
+  fetchCloudUserState,
+  push3DJobsToCloud,
+  pushClosetItemsToCloud,
+  pushLooksToCloud,
+  pushUserStateToCloud,
+  uploadClosetImageForUser,
+} from "@/lib/account-sync";
 import type { User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
@@ -106,6 +121,12 @@ const threeDProvider = "tripo";
 // that never reported completion (stale guard, ~25 min).
 const ACTIVE_3D_STATUSES = new Set(["queued", "generating", "texturing"]);
 const THREE_D_STALE_MS = 25 * 60 * 1000;
+
+// Gallery collapse: the 2D gallery and the 3D job list each start at this many
+// cards and expand in batches, with independent counts, so neither becomes a
+// giant endless list. "Show less" only hides cards — results are never deleted.
+const GALLERY_INITIAL_VISIBLE = 6;
+const GALLERY_SHOW_MORE_BATCH = 4;
 
 type AppPage = "studio2d" | "studio3d" | "closet" | "settings";
 type ClosetPageFilter = "All" | ClothingCategory;
@@ -459,6 +480,66 @@ function mapClosetRow(row: ClosetRow): OutfitItem {
     name: row.name,
     storagePath: row.storage_path || undefined,
   };
+}
+
+const byCreatedAtDesc = (a: { createdAt?: string }, b: { createdAt?: string }) =>
+  new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+
+/**
+ * Merge the account's cloud closet with whatever this device has locally.
+ * Cloud rows win on id (their https URLs are the permanent source); local
+ * data:-URL duplicates of an already-synced garment (same category+name from
+ * the pre-sync era) are dropped so an item never shows twice.
+ */
+function mergeClosetWithCloud(local: OutfitItem[], cloud: OutfitItem[]): OutfitItem[] {
+  const cloudIds = new Set(cloud.map((item) => item.id));
+  const contentKey = (item: OutfitItem) =>
+    `${(item.category || "").toLowerCase()}|${(item.name || "").toLowerCase()}`;
+  const cloudContent = new Set(cloud.map(contentKey));
+  const localOnly = local.filter(
+    (item) =>
+      !cloudIds.has(item.id) &&
+      !(item.imageUrl.startsWith("data:") && cloudContent.has(contentKey(item)))
+  );
+  return [...cloud, ...localOnly].sort(byCreatedAtDesc);
+}
+
+/**
+ * Merge cloud results (2D looks / 3D jobs) into the local list. The local
+ * entry wins on id — it may carry fresher polling status — and cloud-only
+ * entries from other devices are appended, newest first.
+ */
+function mergeResultsWithCloud<T extends { id: string; createdAt: string }>(
+  local: T[],
+  cloud: T[]
+): T[] {
+  const localIds = new Set(local.map((entry) => entry.id));
+  return [...local, ...cloud.filter((entry) => !localIds.has(entry.id))].sort(byCreatedAtDesc);
+}
+
+/**
+ * Rebuild the current outfit saved from another device. Outfit snapshots are
+ * stored with inline image data stripped, so slots re-link to the synced
+ * closet item by id; slots with no usable image are dropped (never rendered
+ * broken).
+ */
+function restoreOutfitFromCloud(
+  cloudOutfit: Record<string, OutfitItem>,
+  closetPool: OutfitItem[]
+): Record<string, OutfitItem> {
+  const restored: Record<string, OutfitItem> = {};
+  for (const [slot, item] of Object.entries(cloudOutfit || {})) {
+    if (!item) continue;
+    if (isRenderableImageUrl(item.imageUrl)) {
+      restored[slot] = item;
+      continue;
+    }
+    const match = closetPool.find(
+      (candidate) => candidate.id === item.id && isRenderableImageUrl(candidate.imageUrl)
+    );
+    if (match) restored[slot] = match;
+  }
+  return restored;
 }
 
 function getSketchfabEmbedUrl(uid: string) {
@@ -1412,6 +1493,56 @@ function InteractiveMannequin({
   );
 }
 
+/**
+ * Centered Show more / Show less controls under a gallery. Renders nothing
+ * while the list still fits in the initial view. Expanding reveals cards in
+ * batches; collapsing returns to the initial count without deleting anything.
+ */
+function GalleryExpandControls({
+  label,
+  total,
+  visibleCount,
+  onShowMore,
+  onShowLess,
+}: {
+  label: string;
+  total: number;
+  visibleCount: number;
+  onShowMore: () => void;
+  onShowLess: () => void;
+}) {
+  const canShowMore = visibleCount < total;
+  const canShowLess = visibleCount > GALLERY_INITIAL_VISIBLE;
+  if (!canShowMore && !canShowLess) return null;
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+      {canShowMore && (
+        <button
+          aria-label={`Show more ${label}`}
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black text-zinc-700 transition hover:border-zinc-300 active:translate-y-px"
+          onClick={onShowMore}
+          type="button"
+        >
+          <ChevronDown size={15} />
+          Show more ({total - visibleCount} hidden)
+        </button>
+      )}
+      {canShowLess && (
+        <button
+          aria-label={`Show fewer ${label}`}
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-sm font-black text-zinc-700 transition hover:border-zinc-300 active:translate-y-px"
+          onClick={onShowLess}
+          type="button"
+        >
+          <ChevronUp size={15} />
+          Show less
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function Home() {
   const [activePage, setActivePage] = useState<AppPage>("studio2d");
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -1444,6 +1575,21 @@ export default function Home() {
   // Look ids whose image failed to load at runtime (expired/404/blocked) — used to
   // drop the card instead of showing a blank gray box with a broken-image glyph.
   const [brokenLookIds, setBrokenLookIds] = useState<Set<string>>(new Set());
+  // Independent Show more / Show less counts: expanding the 2D gallery must
+  // never expand the 3D job list (and vice versa).
+  const [visible2DCount, setVisible2DCount] = useState(GALLERY_INITIAL_VISIBLE);
+  const [visible3DCount, setVisible3DCount] = useState(GALLERY_INITIAL_VISIBLE);
+  // In-app 2D lightbox (ImagePreviewModal). `look` is set when opened from a 2D
+  // result so the modal can offer Generate 3D; previews opened from a 3D job's
+  // source image stay view/download/share only.
+  const [imagePreview, setImagePreview] = useState<{
+    imageUrl: string;
+    eyebrow: string;
+    title: string;
+    subtitle?: string;
+    shareId?: string;
+    look?: Generated2DLook;
+  } | null>(null);
   const [generatedModelUrl, setGeneratedModelUrl] = useState("");
   // Resolved URL the main viewer actually loads (durable Supabase, else Tripo).
   const [activeViewerUrl, setActiveViewerUrl] = useState("");
@@ -1547,6 +1693,19 @@ export default function Home() {
   const [selectedClosetItemIds, setSelectedClosetItemIds] = useState<string[]>([]);
 
   const hydratedRef = useRef(false);
+  // Cross-device sync guards: pushes to Supabase only start after the account's
+  // cloud state has been fetched and merged (so a fresh device never overwrites
+  // the account with its empty local state). Migration runs once per login.
+  const cloudSyncedRef = useRef(false);
+  const cloudMigratedUserRef = useRef<string | null>(null);
+  const cloudPushTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // Debounced cloud writes: rapid state changes (typing preferences, multi
+  // uploads) collapse into one Supabase upsert per key.
+  const queueCloudPush = useCallback((key: string, push: () => void) => {
+    const timers = cloudPushTimersRef.current;
+    if (timers[key]) clearTimeout(timers[key]);
+    timers[key] = setTimeout(push, 1200);
+  }, []);
   // Refs so the single 3D polling loop always reads current jobs + page without
   // resetting the interval on every state change.
   const threeDJobsRef = useRef<ThreeDJob[]>([]);
@@ -1569,6 +1728,10 @@ export default function Home() {
   const renderableLooks = generatedLooks.filter(
     (look) => isRenderableImageUrl(look.imageUrl) && !brokenLookIds.has(look.id)
   );
+  // Collapsed gallery views. Slicing only hides cards visually — the full lists
+  // (and the selected 3D job, looked up against the full list) are untouched.
+  const visibleLooks = renderableLooks.slice(0, visible2DCount);
+  const visibleThreeDJobs = threeDJobs.slice(0, visible3DCount);
   const visibleClosetItems = expireFreeTemporaryClosetItems(planUser, closetItems).filter(
     (item) => userIsPaid || isTemporaryClosetItemVisible(item)
   );
@@ -1965,6 +2128,58 @@ export default function Home() {
     safeSetJobs("wardrobe-ai-3d-jobs", retained.map(toPersistedThreeDJob));
   }, [threeDJobs]);
 
+  // ----- Cloud pushes (registered users; after the account fetch settles) ----
+  // IndexedDB/localStorage writes above are the device cache; these debounced
+  // effects mirror the same state to Supabase so other devices see it. Guests
+  // (no authUser) never push.
+  useEffect(() => {
+    if (!hydratedRef.current || !cloudSyncedRef.current || !authUser) return;
+    const userId = authUser.id;
+    const items = closetItems;
+    queueCloudPush("closet", () => void pushClosetItemsToCloud(userId, items));
+  }, [closetItems, authUser, queueCloudPush]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || !cloudSyncedRef.current || !authUser) return;
+    const userId = authUser.id;
+    const snapshot = stripOutfitImages(outfit);
+    queueCloudPush("state-outfit", () =>
+      void pushUserStateToCloud(userId, { currentOutfit: snapshot })
+    );
+  }, [outfit, authUser, queueCloudPush]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || !cloudSyncedRef.current || !authUser) return;
+    const userId = authUser.id;
+    const prefs = modelPreferences;
+    queueCloudPush("state-prefs", () =>
+      void pushUserStateToCloud(userId, { modelPreferences: prefs })
+    );
+  }, [modelPreferences, authUser, queueCloudPush]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || !cloudSyncedRef.current || !authUser) return;
+    const userId = authUser.id;
+    const snapshot = profile;
+    queueCloudPush("state-profile", () =>
+      void pushUserStateToCloud(userId, { profile: snapshot })
+    );
+  }, [profile, authUser, queueCloudPush]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || !cloudSyncedRef.current || !authUser) return;
+    const userId = authUser.id;
+    const looks = generatedLooks;
+    queueCloudPush("looks-2d", () => void pushLooksToCloud(userId, looks));
+  }, [generatedLooks, authUser, queueCloudPush]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || !cloudSyncedRef.current || !authUser) return;
+    const userId = authUser.id;
+    const jobs = threeDJobs.slice(0, MAX_PERSISTED_JOBS).map(toPersistedThreeDJob);
+    queueCloudPush("jobs-3d", () => void push3DJobsToCloud(userId, jobs));
+  }, [threeDJobs, authUser, queueCloudPush]);
+
   // Keep refs in sync for the polling loop (so it never resets the interval).
   useEffect(() => {
     threeDJobsRef.current = threeDJobs;
@@ -2191,6 +2406,120 @@ export default function Home() {
     };
   }, [authUser]);
 
+  // ----- Cross-device account sync (registered users only) -------------------
+  // On login, Supabase is the source of truth: fetch the account's closet,
+  // profile/model presets, current outfit, 2D gallery and 3D history, merge
+  // them over this device's local cache, then enable cloud pushes. Also runs a
+  // one-time migration that copies device-local (data: URL) closet images into
+  // Supabase Storage so old uploads start syncing. Guests skip all of this.
+  useEffect(() => {
+    cloudSyncedRef.current = false;
+    if (!isSupabaseConfigured || !authUser) return;
+    const user = authUser;
+    let active = true;
+
+    (async () => {
+      // Wait for the IndexedDB hydrate to seed local state first — it REPLACES
+      // closet/jobs state, so merging before it would be clobbered.
+      const start = Date.now();
+      while (!hydratedRef.current && active && Date.now() - start < 8000) {
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      }
+      if (!active) return;
+
+      const [cloudCloset, cloudState, cloudLooks, cloudJobs] = await Promise.all([
+        fetchCloudClosetItems(user.id),
+        fetchCloudUserState<Profile, ModelPreferences, Record<string, OutfitItem>>(user.id),
+        fetchCloudLooks<Generated2DLook>(user.id),
+        fetchCloud3DJobs<ThreeDJob>(user.id),
+      ]);
+      if (!active) return;
+
+      if (cloudCloset?.length) {
+        setClosetItems((local) => mergeClosetWithCloud(local, cloudCloset));
+      }
+      if (cloudState?.profile) {
+        const cloudProfile = cloudState.profile;
+        setProfile((current) => ({
+          ...current,
+          ...cloudProfile,
+          name: cloudProfile.name || current.name,
+          email: user.email || cloudProfile.email || current.email,
+        }));
+      }
+      if (cloudState?.modelPreferences) {
+        setModelPreferences({ ...defaultModelPreferences, ...cloudState.modelPreferences });
+      }
+      if (cloudState?.currentOutfit) {
+        const cloudOutfit = cloudState.currentOutfit;
+        setOutfit((current) =>
+          Object.keys(current).length
+            ? current
+            : restoreOutfitFromCloud(cloudOutfit, cloudCloset || [])
+        );
+      }
+      if (cloudLooks?.length) {
+        const renderable = cloudLooks.filter((look) => isRenderableImageUrl(look.imageUrl));
+        if (renderable.length) {
+          setGeneratedLooks((local) => mergeResultsWithCloud(local, renderable));
+        }
+      }
+      if (cloudJobs?.length) {
+        const restored = cloudJobs.map(migrateLegacyThreeDJob);
+        setThreeDJobs((local) => mergeResultsWithCloud(local, restored));
+      }
+
+      if (process.env.NODE_ENV !== "production") {
+        console.log("[wardrobe] account sync ←", {
+          closet: cloudCloset?.length ?? "n/a",
+          state: Boolean(cloudState),
+          looks: cloudLooks?.length ?? "n/a",
+          jobs: cloudJobs?.length ?? "n/a",
+        });
+      }
+      cloudSyncedRef.current = true;
+
+      // One-time per login: device-local images (data: URLs) move to account
+      // Storage so this device's older uploads appear everywhere. Upserts are
+      // keyed by (user_id, id), so re-running can never duplicate items.
+      if (cloudMigratedUserRef.current !== user.id) {
+        cloudMigratedUserRef.current = user.id;
+        const localItems = (await getClosetItems({
+          id: user.id,
+          email: user.email || "",
+        })) as OutfitItem[];
+        const alreadySynced = new Set((cloudCloset || []).map((item) => item.id));
+        const localOnly = localItems.filter(
+          (item) => item.imageUrl.startsWith("data:image/") && !alreadySynced.has(item.id)
+        );
+        for (const item of localOnly) {
+          const uploaded = await uploadClosetImageForUser(user.id, item);
+          if (!active) return;
+          if (!uploaded) continue;
+          const syncedItem = {
+            ...item,
+            imageUrl: uploaded.imageUrl,
+            storagePath: uploaded.storagePath,
+          };
+          setClosetItems((current) =>
+            current.map((existing) => (existing.id === item.id ? syncedItem : existing))
+          );
+          setOutfit((current) => {
+            const entries = Object.entries(current).map(([slot, slotItem]) =>
+              slotItem?.id === item.id ? [slot, syncedItem] : [slot, slotItem]
+            );
+            return Object.fromEntries(entries) as Record<string, OutfitItem>;
+          });
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authUser]);
+
   async function signInWithGoogle() {
     if (!isSupabaseConfigured) {
       setClosetMessage("Supabase is not configured yet.");
@@ -2414,6 +2743,30 @@ export default function Home() {
         uploadedAt: item.createdAt,
       });
       setGenerationMessage("");
+
+      // Registered users: copy the image to account Storage in the background
+      // so this item appears on every device. The data: URL above keeps the UI
+      // instant; once the permanent https URL exists it replaces the inline
+      // copy and the closet push effect upserts the metadata row. Guests stay
+      // device-local and never reach this.
+      if (authUser && isSupabaseConfigured) {
+        const owner = authUser;
+        void (async () => {
+          const uploaded = await uploadClosetImageForUser(owner.id, item, file);
+          if (!uploaded) return;
+          const syncedItem: OutfitItem = {
+            ...item,
+            imageUrl: uploaded.imageUrl,
+            storagePath: uploaded.storagePath,
+          };
+          setClosetItems((current) =>
+            current.map((existing) => (existing.id === item.id ? syncedItem : existing))
+          );
+          setOutfit((current) =>
+            current[category]?.id === item.id ? { ...current, [category]: syncedItem } : current
+          );
+        })();
+      }
     } catch (error) {
       setGenerationMessage(
         error instanceof Error
@@ -3141,6 +3494,41 @@ export default function Home() {
     downloadAsset(proxiedModelUrl(url), `${job.id}.${job.resultModelFormat || "glb"}`);
   }
 
+  // Open the in-app 2D lightbox for a generated look ("View 2D Model" on 2D
+  // cards). Never opens a tab or navigates — just the ImagePreviewModal.
+  function openLookPreview(look: Generated2DLook) {
+    if (!isRenderableImageUrl(look.imageUrl)) return;
+    const created = new Date(look.createdAt).toLocaleString();
+    setImagePreview({
+      imageUrl: look.imageUrl,
+      eyebrow: "Generated Looks",
+      title: "2D Outfit Preview",
+      // The default mode would just repeat the title, so show the timestamp;
+      // a distinct mode (e.g. try-on variants) stays visible.
+      subtitle:
+        look.mode && look.mode.toLowerCase() !== "2d outfit preview"
+          ? `${look.mode} · ${created}`
+          : `Generated ${created}`,
+      shareId: look.id,
+      look,
+    });
+  }
+
+  // Open the originating 2D image behind a 3D job ("View 2D Model" on 3D
+  // cards). Callers only render the button when getSource2DImageFor3DJob
+  // returns a valid URL, and this re-checks so a blank modal can never open.
+  function openJobSource2DPreview(job: ThreeDJob) {
+    const sourceUrl = getSource2DImageFor3DJob(job);
+    if (!sourceUrl) return;
+    setImagePreview({
+      imageUrl: sourceUrl,
+      eyebrow: "3D Model Source",
+      title: "Source 2D Preview",
+      subtitle: `Source image for the 3D model from ${new Date(job.createdAt).toLocaleString()}`,
+      shareId: job.sourceMeta?.lookId || job.id,
+    });
+  }
+
   function downloadAsset(url: string, filename: string) {
     const link = document.createElement("a");
     link.href = url;
@@ -3251,6 +3639,14 @@ export default function Home() {
   }
 
   function deleteClosetItem(itemId: string) {
+    // Registered users: remove the account copy (row + storage file) too, so
+    // the item disappears on every device instead of resurrecting on sync.
+    const removed = closetItems.find((item) => item.id === itemId);
+    if (authUser && removed) {
+      void deleteCloudClosetItems(authUser.id, [
+        { id: itemId, storagePath: removed.storagePath },
+      ]);
+    }
     setClosetItems((current) => current.filter((item) => item.id !== itemId));
     // A deleted item must also leave the current outfit + selection so it can't
     // linger as a selected (now-missing) garment.
@@ -3302,6 +3698,45 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-[#eef2ee] text-zinc-950">
       <CenterToast toast={toast} onDismiss={hideToast} />
+      {imagePreview && (
+        <ImagePreviewModal
+          isOpen
+          imageUrl={imagePreview.imageUrl}
+          eyebrow={imagePreview.eyebrow}
+          title={imagePreview.title}
+          subtitle={imagePreview.subtitle}
+          onClose={() => setImagePreview(null)}
+          onDownload={() =>
+            downloadAsset(
+              imagePreview.imageUrl,
+              `${imagePreview.shareId || "wardrobe-ai-look"}.png`
+            )
+          }
+          onShare={() =>
+            void shareAsset({
+              id: imagePreview.shareId,
+              kind: "2d",
+              imageUrl: imagePreview.imageUrl,
+              title: "My AI wardrobe look",
+              description:
+                imagePreview.look?.notes ||
+                "A 2D outfit preview generated with Wardrobe AI.",
+            })
+          }
+          onGenerate3D={
+            imagePreview.look
+              ? () => {
+                  const sourceLook = imagePreview.look;
+                  // Close the lightbox first so the guest gate / 3D studio it
+                  // hands off to is immediately visible underneath.
+                  setImagePreview(null);
+                  void generate3DModel(sourceLook);
+                }
+              : undefined
+          }
+          generate3DBusy={isGenerating3D}
+        />
+      )}
       {showProfile && (
         <ProfileModal
           authUser={authUser}
@@ -3814,8 +4249,9 @@ export default function Home() {
                 </div>
 
                 {renderableLooks.length ? (
+                  <>
                   <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {renderableLooks.map((look) => (
+                    {visibleLooks.map((look) => (
                       <article
                         key={look.id}
                         className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#f7faf6]"
@@ -3847,6 +4283,14 @@ export default function Home() {
                               </p>
                             ) : null}
                           </div>
+                          <button
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition hover:border-zinc-300 active:translate-y-px"
+                            onClick={() => openLookPreview(look)}
+                            type="button"
+                          >
+                            <Eye size={14} />
+                            View 2D Model
+                          </button>
                           <div className="grid grid-cols-2 gap-2">
                             <button
                               className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px"
@@ -3886,6 +4330,16 @@ export default function Home() {
                       </article>
                     ))}
                   </div>
+                  <GalleryExpandControls
+                    label="2D looks"
+                    total={renderableLooks.length}
+                    visibleCount={visibleLooks.length}
+                    onShowMore={() =>
+                      setVisible2DCount((current) => current + GALLERY_SHOW_MORE_BATCH)
+                    }
+                    onShowLess={() => setVisible2DCount(GALLERY_INITIAL_VISIBLE)}
+                  />
+                  </>
                 ) : (
                   <div className="mt-5 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-8 text-center">
                     <Sparkles className="mx-auto text-emerald-700" size={26} />
@@ -4261,6 +4715,16 @@ export default function Home() {
                       </button>
                     </div>
                   )}
+                  {getSource2DImageFor3DJob(selected3DJob) && (
+                    <button
+                      className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition hover:border-zinc-300 active:translate-y-px"
+                      onClick={() => openJobSource2DPreview(selected3DJob)}
+                      type="button"
+                    >
+                      <Eye size={14} />
+                      View 2D Model
+                    </button>
+                  )}
                   {/* Durable storage status — completed models are copied to
                       Supabase so they outlive Tripo's ~24h signed link. */}
                   {selected3DJob.status === "completed" && (
@@ -4319,8 +4783,9 @@ export default function Home() {
                 </div>
               )}
               {threeDJobs.length ? (
+                <>
                 <div className="job-carousel mt-4 flex snap-x snap-proximity gap-4 overflow-x-auto overscroll-x-contain pb-2">
-                  {threeDJobs.map((job) => (
+                  {visibleThreeDJobs.map((job) => (
                     <article
                       key={job.id}
                       className={`flex shrink-0 basis-[300px] snap-start flex-col rounded-2xl border bg-white p-4 shadow-sm transition sm:basis-[340px] ${
@@ -4404,6 +4869,19 @@ export default function Home() {
                             </button>
                           </div>
                         )}
+                        {/* Original 2D source image behind this 3D model, shown
+                            in the in-app lightbox. Hidden when the job has no
+                            valid source URL — never a broken/blank modal. */}
+                        {getSource2DImageFor3DJob(job) && (
+                          <button
+                            className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition hover:border-zinc-300 active:translate-y-px"
+                            onClick={() => openJobSource2DPreview(job)}
+                            type="button"
+                          >
+                            <Eye size={14} />
+                            View 2D Model
+                          </button>
+                        )}
                         <p className="mt-3 text-[11px] font-black uppercase tracking-[0.18em] text-zinc-400">
                           3D model job
                         </p>
@@ -4411,6 +4889,16 @@ export default function Home() {
                     </article>
                   ))}
                 </div>
+                <GalleryExpandControls
+                  label="3D jobs"
+                  total={threeDJobs.length}
+                  visibleCount={visibleThreeDJobs.length}
+                  onShowMore={() =>
+                    setVisible3DCount((current) => current + GALLERY_SHOW_MORE_BATCH)
+                  }
+                  onShowLess={() => setVisible3DCount(GALLERY_INITIAL_VISIBLE)}
+                />
+                </>
               ) : (
                 <div className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-white p-6 text-center">
                   <Box className="mx-auto text-emerald-700" size={24} />
@@ -4438,6 +4926,11 @@ export default function Home() {
                   <p className="mt-3 max-w-3xl text-sm font-semibold leading-6 text-zinc-600">
                     Uploads are grouped by category. Free closet items are temporary and
                     expire after the daily reset; Pro keeps items permanently until deleted.
+                  </p>
+                  <p className="mt-2 text-sm font-black text-zinc-700">
+                    {isRegistered
+                      ? "Your closet is saved to your account and available across devices."
+                      : "Guest uploads are temporary and only available on this device."}
                   </p>
                   {!userIsPaid && (
                     <p className="mt-2 text-sm font-black text-emerald-800">
@@ -4552,9 +5045,17 @@ export default function Home() {
                             <p className="mt-2 rounded-full bg-emerald-100 px-2 py-1 text-center text-[11px] font-black text-emerald-800">
                               Temporary · resets in 24h
                             </p>
+                          ) : isRegistered && item.storagePath ? (
+                            <p className="mt-2 rounded-full bg-emerald-100 px-2 py-1 text-center text-[11px] font-black text-emerald-800">
+                              Saved to your account
+                            </p>
+                          ) : isRegistered ? (
+                            <p className="mt-2 rounded-full bg-white px-2 py-1 text-center text-[11px] font-black text-zinc-500">
+                              Syncing to your account…
+                            </p>
                           ) : (
                             <p className="mt-2 rounded-full bg-white px-2 py-1 text-center text-[11px] font-black text-zinc-500">
-                              Permanent closet item
+                              Guest item · this device only
                             </p>
                           )}
                         </div>

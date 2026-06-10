@@ -364,6 +364,25 @@ label:active {
   animation: center-toast-in 160ms ease-out;
 }
 
+/* In-app 2D lightbox (ImagePreviewModal): backdrop fades, panel pops in with
+   the same timing language as the centered toast. */
+@keyframes image-preview-backdrop-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.image-preview-backdrop {
+  animation: image-preview-backdrop-in 140ms ease-out;
+}
+
+.image-preview-panel {
+  animation: center-toast-in 180ms ease-out;
+}
+
 /* Subtle horizontal scrollbar for the 3D job carousel (only that row scrolls
    sideways — never the page body). */
 .job-carousel {
