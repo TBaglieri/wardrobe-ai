@@ -86,7 +86,7 @@ export default async function SharePreviewPage({
         {/* Wardrobe information, immediately visible beside the preview */}
         <div className="order-2 flex flex-col lg:order-none lg:py-2">
           <div className="flex items-center gap-2">
-            <span className="font-hud inline-flex items-center rounded-full border border-volt/40 bg-volt/10 px-3 py-1 text-[10px] text-volt">
+            <span className="font-hud inline-flex items-center rounded-full border border-gold/40 bg-gold/10 px-3 py-1 text-[10px] text-gold">
               Shared {kindLabel}
             </span>
           </div>
@@ -105,7 +105,7 @@ export default async function SharePreviewPage({
                 key={feature}
                 className="well flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-semibold text-bone/85"
               >
-                <span className="font-hud grid h-5 w-5 shrink-0 place-items-center rounded-full bg-volt text-[10px] text-ink">
+                <span className="font-hud grid h-5 w-5 shrink-0 place-items-center rounded-full bg-gold text-[10px] text-ink">
                   {index + 1}
                 </span>
                 {feature}
@@ -115,7 +115,7 @@ export default async function SharePreviewPage({
 
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center lg:mt-auto">
             <Link
-              className="btn-volt button-sheen inline-flex flex-1 items-center justify-center rounded-2xl px-6 py-3.5 text-sm font-bold"
+              className="btn-gold button-sheen inline-flex flex-1 items-center justify-center rounded-2xl px-6 py-3.5 text-sm font-bold"
               href="/"
             >
               Try Wardrobe AI

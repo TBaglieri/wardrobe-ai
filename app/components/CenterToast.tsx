@@ -44,7 +44,7 @@ export function CenterToast({
 
   const isError = toast.type === "error";
   const isInfo = toast.type === "info";
-  const accent = isError ? "bg-danger text-bone" : "bg-volt text-ink";
+  const accent = isError ? "bg-danger text-bone" : "bg-gold text-ink";
   const Icon = isError ? X : isInfo ? Info : Check;
 
   return (

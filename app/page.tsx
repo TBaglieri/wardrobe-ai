@@ -4,10 +4,12 @@ import type { CSSProperties } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Archive,
   ArrowUpRight,
   Bookmark,
   Box,
   Camera,
+  Ghost,
   ChevronDown,
   ChevronUp,
   Download,
@@ -21,20 +23,29 @@ import {
   Share2,
   Sparkles,
   Settings,
+  Shirt,
   Trash2,
   UploadCloud,
+  Users,
   WandSparkles,
   X,
 } from "lucide-react";
 import {
   AnimatedPage,
   FitRotator,
-  GeneratingPanel,
   ModalShell,
   Reveal,
   StatusChip,
-  Ticker,
 } from "@/app/components/motion";
+import {
+  InspectorSection,
+  ModeRail,
+  PremiumEmptyState,
+  StepBar,
+  UsageBadge,
+  WorkspaceShell,
+  type ModeDef,
+} from "@/app/components/atelier";
 import { CenterToast, EMPTY_TOAST, type ToastState, type ToastType } from "@/app/components/CenterToast";
 import { ImagePreviewModal } from "@/app/components/ImagePreviewModal";
 import {
@@ -164,6 +175,26 @@ type ClosetPageFilter = "All" | ClothingCategory;
 // it model-first, "product" frames it product-first — same generation engine.
 const FASHN_STUDIO_PAGES: AppPage[] = ["tryon", "product"];
 const CLOSET_STRIP_PAGES: AppPage[] = ["tryon", "product", "ghost"];
+
+// Midnight Atelier mode metadata: rail entries + per-mode masthead copy.
+const STUDIO_MODES: Array<ModeDef<AppPage>> = [
+  { id: "tryon", label: "Try-On", icon: Shirt },
+  { id: "product", label: "Product", icon: Camera },
+  { id: "ghost", label: "Ghost", icon: Ghost },
+  { id: "models", label: "Models", icon: Users },
+  { id: "studio3d", label: "3D", icon: Box },
+  { id: "closet", label: "Closet", icon: Archive },
+];
+
+const MODE_META: Record<AppPage, { eyebrow: string; title: string }> = {
+  tryon: { eyebrow: "The Fitting Room", title: "Build the look." },
+  product: { eyebrow: "Product Shots", title: "Product, on model." },
+  ghost: { eyebrow: "The Invisible Model", title: "Ghost mannequin shots." },
+  models: { eyebrow: "The Casting", title: "Choose your model." },
+  studio3d: { eyebrow: "The Form Studio", title: "Looks, in three dimensions." },
+  closet: { eyebrow: "The Archive", title: "Your digital wardrobe." },
+  settings: { eyebrow: "Preferences", title: "Account & studio." },
+};
 
 type ModelPreferences = {
   age: string;
@@ -1399,7 +1430,7 @@ function SubscriptionModal({
         <div className="relative overflow-hidden rounded-2xl border-2 border-[#16141a] bg-[#16141a] p-5 text-paper">
           <div className="flex items-center justify-between gap-3">
             <p className="font-hud text-[10px] text-paper/55">Monthly</p>
-            <span className="font-hud rounded-full bg-volt px-3 py-1 text-[10px] text-ink">
+            <span className="font-hud rounded-full bg-gold px-3 py-1 text-[10px] text-ink">
               Best value
             </span>
           </div>
@@ -1411,7 +1442,7 @@ function SubscriptionModal({
           </p>
           <button
             onClick={onStartMonthly}
-            className="btn-volt button-sheen mt-4 w-full rounded-xl px-4 py-3 text-sm font-bold"
+            className="btn-gold button-sheen mt-4 w-full rounded-xl px-4 py-3 text-sm font-bold"
           >
             Start Monthly
           </button>
@@ -1761,7 +1792,7 @@ function InteractiveMannequin({
           </div>
         )}
       </div>
-      {/* Loading veil: shimmer + volt scan while the GLB streams in, with a HUD
+      {/* Loading veil: shimmer + gold scan while the GLB streams in, with a HUD
           readout. Never blocks interaction once loaded. */}
       {isViewerLoading && (
         <div className="pointer-events-none absolute inset-0 z-10">
@@ -1769,7 +1800,7 @@ function InteractiveMannequin({
           <div className="scanline" />
           <div className="absolute inset-0 grid place-items-center px-6 text-center">
             <div>
-              <p className="font-hud text-[10px] text-volt">3D Studio · Loading</p>
+              <p className="font-hud text-[10px] text-gold">3D Studio · Loading</p>
               <p className="font-display mt-2 text-xl italic text-bone">
                 Preparing model preview
               </p>
@@ -1859,6 +1890,9 @@ export default function Home() {
   const [selectedCategory, setSelectedCategory] = useState<ClothingCategory>("Top");
   // Desktop drag-and-drop highlight for the per-category upload tiles (UI only).
   const [dragOverCategory, setDragOverCategory] = useState<ClothingCategory | null>(null);
+  // Mobile guided fitting flow (Model -> Garments -> Style -> Fitting). UI only;
+  // desktop shows all panes at once and ignores this.
+  const [fittingStep, setFittingStep] = useState(0);
   // Up to 2 user-chosen direct FASHN references (item ids). Empty = auto-pick.
   const [directRefOverride, setDirectRefOverride] = useState<string[]>([]);
   const [closetItems, setClosetItems] = useState<OutfitItem[]>([]);
@@ -3962,7 +3996,7 @@ export default function Home() {
     downloadAsset(proxiedModelUrl(url), `${job.id}.${job.resultModelFormat || "glb"}`);
   }
 
-  // Open the in-app 2D lightbox for a generated look ("View 2D Model" on 2D
+  // Open the in-app 2D lightbox for a generated look ("View fitting" on 2D
   // cards). Never opens a tab or navigates — just the ImagePreviewModal.
   function openLookPreview(look: Generated2DLook) {
     if (!isRenderableImageUrl(look.imageUrl)) return;
@@ -3982,7 +4016,7 @@ export default function Home() {
     });
   }
 
-  // Open the originating 2D image behind a 3D job ("View 2D Model" on 3D
+  // Open the originating 2D image behind a 3D job ("View fitting" on 3D
   // cards). Callers only render the button when getSource2DImageFor3DJob
   // returns a valid URL, and this re-checks so a blank modal can never open.
   function openJobSource2DPreview(job: ThreeDJob) {
@@ -4320,82 +4354,322 @@ export default function Home() {
     if (authUser) void deleteCloudSavedOutfit(authUser.id, outfitId);
   }
 
-  // ----- Shared studio building blocks (plain JSX helpers, no remounting) ----
+  // ----- Midnight Atelier workspace helpers (plain JSX, no remounting) -------
+  // Presentational only: every handler/state these reference already existed.
 
-  /** Model picker used by Try-On and Product-to-Model: profile defaults, the
-      built-in default models, and the user's saved AI models. */
-  function renderModelSelector() {
+  /** Compact model chips — profile defaults + built-in + saved AI models. */
+  function renderModelChips() {
     const allModels = [...defaultAIModels, ...aiModels];
-    const active = allModels.find((model) => model.id === activeAIModelId);
     return (
-      <div className="panel p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="font-hud text-[10px] text-volt">Casting · Model</p>
-            <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
-              Who&apos;s wearing it?
-            </h2>
-          </div>
+      <div className="flex flex-wrap gap-1.5">
+        <button
+          className={`rounded-full px-3 py-1.5 text-xs font-bold transition active:translate-y-px ${
+            !activeAIModelId
+              ? "bg-bone text-ink shadow-md shadow-black/30"
+              : "btn-ghost text-bone/70"
+          }`}
+          onClick={() => setActiveAIModelId("")}
+          type="button"
+        >
+          My profile
+        </button>
+        {allModels.map((model) => (
           <button
-            className="btn-ghost inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold"
-            onClick={() => setActivePage("models")}
-            type="button"
-          >
-            Create your AI model
-            <ArrowUpRight size={14} />
-          </button>
-        </div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            className={`rounded-full px-4 py-2 text-sm font-bold transition active:translate-y-px ${
-              !active
-                ? "bg-bone text-ink shadow-lg shadow-black/30"
-                : "btn-ghost text-bone/75"
+            key={model.id}
+            className={`rounded-full px-3 py-1.5 text-xs font-bold transition active:translate-y-px ${
+              activeAIModelId === model.id
+                ? "bg-bone text-ink shadow-md shadow-black/30"
+                : "btn-ghost text-bone/70"
             }`}
-            onClick={() => setActiveAIModelId("")}
+            onClick={() => setActiveAIModelId(model.id)}
             type="button"
           >
-            My profile defaults
+            {model.name}
           </button>
-          {allModels.map((model) => (
-            <button
-              key={model.id}
-              className={`rounded-full px-4 py-2 text-sm font-bold transition active:translate-y-px ${
-                activeAIModelId === model.id
-                  ? "bg-bone text-ink shadow-lg shadow-black/30"
-                  : "btn-ghost text-bone/75"
-              }`}
-              onClick={() => setActiveAIModelId(model.id)}
-              type="button"
-            >
-              {model.name}
-              <span
-                className={`font-hud ml-2 text-[9px] ${
-                  activeAIModelId === model.id ? "text-ink/55" : "text-bone/35"
-                }`}
-              >
-                {model.tag}
-              </span>
-            </button>
+        ))}
+      </div>
+    );
+  }
+
+  /** Optional model detail fields (age, build, hair, ...). */
+  function renderModelDetails() {
+    return (
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input
+          className="field px-3 py-2.5 text-sm font-semibold"
+          onChange={(event) =>
+            setModelPreferences((current) => ({ ...current, age: event.target.value }))
+          }
+          placeholder="Age"
+          value={modelPreferences.age}
+        />
+        <select
+          className="field px-3 py-2.5 text-sm font-semibold"
+          onChange={(event) =>
+            setProfile((current) => ({
+              ...current,
+              gender: event.target.value as Profile["gender"],
+            }))
+          }
+          value={profile.gender}
+        >
+          <option>Woman</option>
+          <option>Man</option>
+        </select>
+        <input
+          className="field px-3 py-2.5 text-sm font-semibold"
+          onChange={(event) =>
+            setProfile((current) => ({ ...current, height: event.target.value }))
+          }
+          placeholder="Height"
+          value={profile.height}
+        />
+        <input
+          className="field px-3 py-2.5 text-sm font-semibold"
+          onChange={(event) =>
+            setProfile((current) => ({ ...current, weight: event.target.value }))
+          }
+          placeholder="Weight"
+          value={profile.weight}
+        />
+        <input
+          className="field px-3 py-2.5 text-sm font-semibold"
+          onChange={(event) =>
+            setModelPreferences((current) => ({ ...current, skinTone: event.target.value }))
+          }
+          placeholder="Skin tone"
+          value={modelPreferences.skinTone}
+        />
+        <select
+          className="field px-3 py-2.5 text-sm font-semibold"
+          onChange={(event) =>
+            setProfile((current) => ({
+              ...current,
+              ethnicity: event.target.value as Profile["ethnicity"],
+            }))
+          }
+          value={profile.ethnicity}
+        >
+          {ethnicities.map((ethnicity) => (
+            <option key={ethnicity}>{ethnicity}</option>
           ))}
-        </div>
-        <p className="mt-3 text-xs font-medium text-bone/45">
-          {active
-            ? `${active.name} — ${active.tag}. Optional studio details still override this model's settings.`
-            : "Generations use your saved profile details. Optional studio details override them per look."}
+        </select>
+        <input
+          className="field px-3 py-2.5 text-sm font-semibold"
+          onChange={(event) =>
+            setModelPreferences((current) => ({ ...current, bodyType: event.target.value }))
+          }
+          placeholder="Body type / build"
+          value={modelPreferences.bodyType}
+        />
+        <input
+          className="field px-3 py-2.5 text-sm font-semibold"
+          onChange={(event) =>
+            setModelPreferences((current) => ({ ...current, hairStyle: event.target.value }))
+          }
+          placeholder="Hair color / style"
+          value={modelPreferences.hairStyle}
+        />
+      </div>
+    );
+  }
+
+  /** Style notes textarea + counter. */
+  function renderStyleNotes() {
+    return (
+      <div>
+        <textarea
+          className="field min-h-[110px] w-full resize-none rounded-xl p-3.5 text-sm font-semibold"
+          maxLength={userInputCharLimit}
+          onChange={(event) =>
+            setClothingNotes(event.target.value.slice(0, userInputCharLimit))
+          }
+          placeholder="Fit, color, mood, occasion..."
+          value={clothingNotes}
+        />
+        <p className="font-hud mt-1.5 text-right text-[8px] text-bone/35">
+          {clothingNotes.length} / {userInputCharLimit}
         </p>
       </div>
     );
   }
 
-  /** Compact in-studio closet: filter chips, recent items, one-tap select into
-      the current workflow. Selecting never deletes the closet item. */
-  function renderClosetStrip(options?: { onSelect?: (item: OutfitItem) => void }) {
+  /** Direct FASHN references — 2 slots + per-item toggles. */
+  function renderDirectRefs() {
+    const selectedOutfitItems = Object.values(outfit).filter(
+      (i) => i && (i.imageUrl || i.name)
+    );
+    const directRefIds = resolveDirectRefIds(outfit, directRefOverride);
+    return (
+      <div>
+        <div className="grid grid-cols-2 gap-2">
+          {[0, 1].map((slot) => {
+            const id = directRefIds[slot];
+            const item = id
+              ? selectedOutfitItems.find((i) => i.id === id)
+              : undefined;
+            return (
+              <div key={slot} className="well p-2">
+                <p className="font-hud text-[8px] text-gold">Ref 0{slot + 1}</p>
+                {item ? (
+                  <motion.div
+                    key={item.id}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    className="mt-1 flex items-center gap-2"
+                  >
+                    <img
+                      src={item.imageUrl}
+                      alt={item.name}
+                      className="h-8 w-8 rounded object-cover"
+                    />
+                    <p className="min-w-0 truncate text-[11px] font-bold text-bone">
+                      {item.name}
+                    </p>
+                  </motion.div>
+                ) : (
+                  <p className="mt-1 text-[11px] font-medium text-bone/30">Empty</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {selectedOutfitItems.length ? (
+          <div className="mt-2 space-y-1">
+            {selectedOutfitItems.map((item) => {
+              const isDirect = directRefIds.includes(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => toggleDirectRef(item.id)}
+                  className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-[11px] font-semibold transition ${
+                    isDirect
+                      ? "border-gold/60 bg-gold/10 text-bone"
+                      : "border-[var(--line)] bg-ink-3 text-bone/65 hover:border-[var(--line-strong)]"
+                  }`}
+                >
+                  <span
+                    className={`grid h-3.5 w-3.5 flex-none place-items-center rounded border text-[9px] ${
+                      isDirect
+                        ? "border-gold bg-gold text-ink"
+                        : "border-[var(--line-strong)] text-transparent"
+                    }`}
+                  >
+                    ✓
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                  <span className="font-hud flex-none text-[8px] text-bone/35">
+                    {item.category}
+                  </span>
+                </button>
+              );
+            })}
+            {selectedOutfitItems.length > 2 && (
+              <p className="text-[10px] font-medium text-warn">
+                Extra items become written style guidance.
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="mt-2 text-[11px] font-medium text-bone/35">
+            Add garments to choose direct references.
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  /** Export / handoff actions for the most recent fitting. */
+  function renderExportActions(look: Generated2DLook) {
+    const alreadySaved = Boolean(savedOutfitForLook(look.id));
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition active:translate-y-px ${
+            alreadySaved ? "border-gold/50 bg-gold/10 text-gold" : "btn-ghost"
+          }`}
+          onClick={() => saveOutfitFromLook(look)}
+          type="button"
+        >
+          <Bookmark size={13} />
+          {alreadySaved ? "Saved ✓" : "Save look"}
+        </button>
+        <button
+          className="btn-lav inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold disabled:opacity-50"
+          disabled={isGenerating3D}
+          onClick={() => void generate3DModel(look)}
+          type="button"
+        >
+          <Box size={13} />
+          Render in 3D
+        </button>
+        <button
+          className="btn-ghost inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
+          onClick={() => downloadAsset(look.imageUrl, `${look.id}.png`)}
+          type="button"
+        >
+          <Download size={13} />
+          Download
+        </button>
+        <button
+          className="btn-ghost inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
+          onClick={() =>
+            void shareAsset({ id: look.id, kind: "2d", imageUrl: look.imageUrl })
+          }
+          type="button"
+        >
+          <Share2 size={13} />
+          Share
+        </button>
+      </div>
+    );
+  }
+
+  /** The main generate CTA + helper note + status line. */
+  function renderGenerateCTA() {
+    return (
+      <div>
+        <motion.button
+          whileTap={{ scale: 0.985 }}
+          className="btn-gold button-sheen glow-gold flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={isGenerating}
+          onClick={() => void generateTryOn()}
+          type="button"
+        >
+          <WandSparkles size={16} />
+          {isGenerating
+            ? "Tailoring your fitting..."
+            : activePage === "product"
+              ? "Generate product shot"
+              : "Generate fitting"}
+        </motion.button>
+        <p className="font-hud mt-2 text-center text-[8px] leading-relaxed text-bone/35">
+          FASHN blends up to 2 garment references — extra items become style guidance
+        </p>
+        {generationMessage && (
+          <motion.p
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="well mt-2 p-3 text-xs font-medium text-bone/70"
+          >
+            {generationMessage}
+          </motion.p>
+        )}
+      </div>
+    );
+  }
+
+  /** Mini closet picker — used inside the wardrobe drawer and the Ghost studio. */
+  function renderClosetMini(options?: {
+    framed?: boolean;
+    onSelect?: (item: OutfitItem) => void;
+  }) {
     const strip = visibleClosetItems
       .filter(
         (item) => closetStripFilter === "All" || item.category === closetStripFilter
       )
-      .slice(0, 12);
+      .slice(0, 9);
     const selectItem =
       options?.onSelect ||
       ((item: OutfitItem) => {
@@ -4406,32 +4680,27 @@ export default function Home() {
           applyClosetItem(item);
         }
       });
-    return (
-      <div className="panel p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="font-hud text-[10px] text-volt">Wardrobe · Rail</p>
-            <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
-              Select from your closet
-            </h2>
-          </div>
+    const inner = (
+      <>
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-hud text-[9px] text-bone/50">From your closet</p>
           <button
-            className="btn-ghost inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold"
+            className="font-hud inline-flex items-center gap-1 text-[8px] text-gold hover:underline"
             onClick={() => setActivePage("closet")}
             type="button"
           >
-            Open full closet
-            <ArrowUpRight size={14} />
+            Open closet
+            <ArrowUpRight size={10} />
           </button>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-2.5 flex flex-wrap gap-1">
           {(["All", ...clothingCategories] as ClosetPageFilter[]).map((filter) => (
             <button
               key={filter}
-              className={`font-hud rounded-full px-3 py-1.5 text-[10px] transition active:translate-y-px ${
+              className={`font-hud rounded-full px-2.5 py-1 text-[8px] transition active:translate-y-px ${
                 closetStripFilter === filter
-                  ? "bg-volt text-ink"
-                  : "border border-[var(--line)] bg-ink-3 text-bone/55 hover:border-[var(--line-strong)] hover:text-bone"
+                  ? "bg-gold text-ink"
+                  : "border border-[var(--line)] bg-ink-3 text-bone/50 hover:text-bone"
               }`}
               onClick={() => setClosetStripFilter(filter)}
               type="button"
@@ -4441,7 +4710,7 @@ export default function Home() {
           ))}
         </div>
         {strip.length ? (
-          <div className="studio-tabs mt-4 flex snap-x gap-3 overflow-x-auto pb-2">
+          <div className="mt-3 grid grid-cols-3 gap-2">
             {strip.map((item, index) => {
               const isSelected = options?.onSelect
                 ? ghostItem?.id === item.id
@@ -4449,45 +4718,520 @@ export default function Home() {
               return (
                 <motion.button
                   key={item.id}
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3, delay: Math.min(index * 0.04, 0.3) }}
-                  whileTap={{ scale: 0.97 }}
-                  className={`editorial-card w-[124px] shrink-0 snap-start overflow-hidden rounded-2xl border p-2 text-left transition ${
+                  transition={{ duration: 0.25, delay: Math.min(index * 0.03, 0.2) }}
+                  whileTap={{ scale: 0.96 }}
+                  className={`relative overflow-hidden rounded-lg border transition ${
                     isSelected
-                      ? "border-volt bg-ink-3 ring-1 ring-volt"
-                      : "border-[var(--line)] bg-ink-3 hover:border-[var(--line-strong)]"
+                      ? "border-gold ring-1 ring-gold"
+                      : "border-[var(--line)] hover:border-[var(--line-strong)]"
                   }`}
                   onClick={() => selectItem(item)}
                   type="button"
+                  aria-label={`${isSelected ? "Remove" : "Select"} ${item.name}`}
+                  title={`${item.name} · ${item.category}`}
                 >
-                  <div className="overflow-hidden rounded-xl bg-ink">
-                    <img
-                      src={item.imageUrl}
-                      alt={item.name}
-                      className="editorial-img aspect-square w-full object-cover"
-                    />
-                  </div>
-                  <p className="mt-2 truncate text-xs font-bold text-bone">{item.name}</p>
-                  <p className="font-hud text-[9px] text-bone/35">{item.category}</p>
-                  <p
-                    className={`font-hud mt-1 text-[9px] ${
-                      isSelected ? "text-volt" : "text-bone/25"
-                    }`}
-                  >
-                    {isSelected ? "Selected ✓" : "Tap to select"}
-                  </p>
+                  <img
+                    src={item.imageUrl}
+                    alt={item.name}
+                    className="aspect-square w-full object-cover"
+                  />
+                  {isSelected && (
+                    <span className="absolute right-1 top-1 grid h-4 w-4 place-items-center rounded-full bg-gold text-[9px] font-bold text-ink">
+                      ✓
+                    </span>
+                  )}
                 </motion.button>
               );
             })}
           </div>
         ) : (
-          <p className="well mt-4 border-dashed p-4 text-sm font-medium text-bone/50">
+          <p className="mt-3 text-[11px] font-medium leading-4 text-bone/35">
             {isGuest
-              ? "No items yet — guest uploads stay on this device. Upload clothing above to get started."
-              : "No closet items match this filter yet. Upload clothing above and it saves to your account."}
+              ? "Build your first digital wardrobe — guest pieces stay on this device."
+              : "Build your first digital wardrobe — upload a garment to begin."}
           </p>
         )}
+      </>
+    );
+    if (options?.framed) {
+      return <div className="panel p-4 sm:p-5">{inner}</div>;
+    }
+    return inner;
+  }
+
+  /** LEFT PANE — the wardrobe drawer: garment bays, closet, today's look. */
+  function renderWardrobeDrawer() {
+    return (
+      <div className="panel overflow-hidden">
+        <div className="border-b border-[var(--line)] px-4 py-4 sm:px-5">
+          <p className="font-hud text-[9px] text-gold">Wardrobe</p>
+          <h2 className="font-display mt-1 text-xl italic tracking-tight text-bone">
+            Add garments to begin
+          </h2>
+        </div>
+
+        <div className="space-y-2 px-4 py-4 sm:px-5">
+          {clothingCategories.map((category) => {
+            const item = outfit[category];
+            const uploadCount = getCategoryUploadCount(planUser, category);
+            return (
+              <div
+                key={category}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setDragOverCategory(category);
+                }}
+                onDragLeave={() =>
+                  setDragOverCategory((current) =>
+                    current === category ? null : current
+                  )
+                }
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragOverCategory(null);
+                  void handleClothingUpload(event.dataTransfer.files, category);
+                }}
+                className={`hanger-slot ${item ? "filled" : ""} ${
+                  dragOverCategory === category ? "dropzone-active" : ""
+                } flex items-center gap-2.5 p-2.5`}
+              >
+                {item ? (
+                  <motion.img
+                    key={item.id}
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ duration: 0.22 }}
+                    src={item.imageUrl}
+                    alt={item.name}
+                    className="h-11 w-11 flex-none rounded-lg object-cover"
+                  />
+                ) : (
+                  <span className="grid h-11 w-11 flex-none place-items-center rounded-lg border border-dashed border-[var(--line)] text-bone/25">
+                    <Plus size={13} />
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-bone">{category}</p>
+                  <p className="font-hud mt-0.5 truncate text-[8px] normal-case tracking-normal text-bone/40">
+                    {item
+                      ? item.name
+                      : !userIsPaid
+                        ? `${uploadCount}/${freeUploadLimitPerCategory} free today`
+                        : "Empty"}
+                  </p>
+                </div>
+                <label
+                  aria-label={`Upload ${category.toLowerCase()}`}
+                  className="btn-ghost grid h-9 w-9 flex-none cursor-pointer place-items-center rounded-lg"
+                >
+                  <UploadCloud size={13} />
+                  <input
+                    accept="image/*"
+                    className="sr-only"
+                    type="file"
+                    onChange={(event) => {
+                      void handleClothingUpload(event.currentTarget.files, category);
+                      event.currentTarget.value = "";
+                    }}
+                  />
+                </label>
+                {item && (
+                  <button
+                    aria-label={`Clear ${category.toLowerCase()}`}
+                    className="btn-ghost grid h-9 w-9 flex-none place-items-center rounded-lg text-bone/60"
+                    onClick={() => clearOutfitCategory(category)}
+                    type="button"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="border-t border-[var(--line)] px-4 py-4 sm:px-5">
+          {renderClosetMini()}
+        </div>
+
+        <div className="border-t border-[var(--line)] px-4 py-4 sm:px-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-hud text-[9px] text-bone/50">Today&apos;s look</p>
+            <span className="font-hud text-[8px] text-bone/35">
+              {currentOutfitItems.length} piece{currentOutfitItems.length === 1 ? "" : "s"}
+            </span>
+          </div>
+          {currentOutfitItems.length ? (
+            <div className="mt-2.5 space-y-1.5">
+              {currentOutfitItems.map((item) => (
+                <motion.div
+                  key={item.id}
+                  initial={{ opacity: 0, x: 8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="well flex items-center gap-2 p-2"
+                >
+                  <img
+                    src={item.imageUrl}
+                    alt={item.name}
+                    className="h-9 w-9 rounded-md object-cover"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[11px] font-bold text-bone">{item.name}</p>
+                    <p className="font-hud text-[7px] text-bone/40">{item.category}</p>
+                  </div>
+                  <button
+                    aria-label={`Remove ${item.category.toLowerCase()} from look`}
+                    className="btn-ghost grid h-7 w-7 flex-none place-items-center rounded-md text-bone/55"
+                    onClick={() => clearOutfitCategory(item.category as ClothingCategory)}
+                    type="button"
+                  >
+                    <Trash2 size={11} />
+                  </button>
+                </motion.div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-2.5 text-[11px] font-medium leading-4 text-bone/35">
+              Nothing on the rail yet — add garments above.
+            </p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 border-t border-[var(--line)] px-4 py-4 sm:px-5">
+          <UsageBadge
+            label="Fittings"
+            value={planTier === "pro" ? "Unlimited" : `${used2D}/${limit2D} today`}
+            accent
+          />
+          <UsageBadge
+            label="3D renders"
+            value={
+              planTier === "pro"
+                ? `${used3DDaily}/${limit3DDaily} today`
+                : `${used3DWeekly}/${limit3DWeekly} weekly`
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
+  /** Filmstrip of generated fittings under the canvas. */
+  function renderFittingsGallery() {
+    if (!renderableLooks.length && !isGenerating) return null;
+    return (
+      <div className="panel p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-hud text-[9px] text-bone/50">
+            Generated fittings
+            <span className="ml-2 text-bone/30">{renderableLooks.length}</span>
+          </p>
+          {generatedImageUrl && (
+            <button
+              className="font-hud inline-flex items-center gap-1 text-[8px] text-gold hover:underline"
+              onClick={() => downloadAsset(generatedImageUrl, "wardrobe-ai-look.png")}
+              type="button"
+            >
+              <Download size={10} />
+              Download latest
+            </button>
+          )}
+        </div>
+        <div className="studio-tabs mt-3 flex snap-x gap-3 overflow-x-auto pb-2">
+          {isGenerating && (
+            <div className="w-[148px] shrink-0 snap-start">
+              <div className="shimmer relative aspect-[3/4] overflow-hidden rounded-xl border border-[var(--line)]">
+                <div className="scanline" />
+                <div className="absolute inset-0 grid place-items-center px-3 text-center">
+                  <p className="font-hud text-[8px] text-lav">Tailoring…</p>
+                </div>
+              </div>
+            </div>
+          )}
+          {visibleLooks.map((look, lookIndex) => (
+            <motion.div
+              key={look.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, delay: Math.min(lookIndex * 0.04, 0.28) }}
+              className="w-[148px] shrink-0 snap-start"
+            >
+              <button
+                className="editorial-card block w-full overflow-hidden rounded-xl border border-[var(--line)] bg-black"
+                onClick={() => openLookPreview(look)}
+                type="button"
+                aria-label="View fitting larger"
+                title={formatCategorySupport(look.categorySupport) || undefined}
+              >
+                <img
+                  src={look.imageUrl}
+                  alt="Generated fitting"
+                  className="editorial-img aspect-[3/4] w-full object-cover"
+                  onError={() =>
+                    setBrokenLookIds((prev) => {
+                      const next = new Set(prev);
+                      next.add(look.id);
+                      return next;
+                    })
+                  }
+                />
+              </button>
+              <div className="mt-1.5 flex items-center justify-between gap-0.5">
+                <button
+                  aria-label="View fitting"
+                  className="btn-ghost grid h-7 flex-1 place-items-center rounded-md"
+                  onClick={() => openLookPreview(look)}
+                  type="button"
+                >
+                  <Eye size={11} />
+                </button>
+                <button
+                  aria-label="Download fitting"
+                  className="btn-ghost grid h-7 flex-1 place-items-center rounded-md"
+                  onClick={() => downloadAsset(look.imageUrl, `${look.id}.png`)}
+                  type="button"
+                >
+                  <Download size={11} />
+                </button>
+                <button
+                  aria-label="Share fitting"
+                  className="btn-ghost grid h-7 flex-1 place-items-center rounded-md"
+                  onClick={() =>
+                    void shareAsset({ id: look.id, kind: "2d", imageUrl: look.imageUrl })
+                  }
+                  type="button"
+                >
+                  <Share2 size={11} />
+                </button>
+                <button
+                  aria-label={savedOutfitForLook(look.id) ? "Look saved" : "Save look"}
+                  className={`grid h-7 flex-1 place-items-center rounded-md border transition active:translate-y-px ${
+                    savedOutfitForLook(look.id)
+                      ? "border-gold/50 bg-gold/10 text-gold"
+                      : "btn-ghost"
+                  }`}
+                  onClick={() => saveOutfitFromLook(look)}
+                  type="button"
+                >
+                  <Bookmark size={11} />
+                </button>
+                <button
+                  aria-label="Render in 3D"
+                  className="btn-ghost grid h-7 flex-1 place-items-center rounded-md text-lav disabled:opacity-40"
+                  disabled={isGenerating3D}
+                  onClick={() => void generate3DModel(look)}
+                  type="button"
+                >
+                  <Box size={11} />
+                </button>
+              </div>
+              <p className="font-hud mt-1 text-[7px] text-bone/30">
+                {new Date(look.createdAt).toLocaleDateString()}
+              </p>
+            </motion.div>
+          ))}
+        </div>
+        <GalleryExpandControls
+          label="fittings"
+          total={renderableLooks.length}
+          visibleCount={visibleLooks.length}
+          onShowMore={() =>
+            setVisible2DCount((current) => current + GALLERY_SHOW_MORE_BATCH)
+          }
+          onShowLess={() => setVisible2DCount(GALLERY_INITIAL_VISIBLE)}
+        />
+      </div>
+    );
+  }
+
+  /** CENTER PANE — the virtual fitting room: dominant canvas + generate dock. */
+  function renderFittingCanvas() {
+    const latestLook = renderableLooks[0];
+    const latestSupport = latestLook
+      ? formatCategorySupport(latestLook.categorySupport)
+      : "";
+    return (
+      <div className="space-y-4">
+        <div className="canvas-frame overflow-hidden">
+          <div className="relative mx-auto aspect-[3/4] w-full max-w-[540px]">
+            {isGenerating ? (
+              <div className="absolute inset-0">
+                <div className="shimmer absolute inset-0 opacity-90" />
+                <div className="scanline" />
+                <div className="canvas-floor" aria-hidden />
+                <div className="absolute inset-0 grid place-items-center px-6 text-center">
+                  <div>
+                    <p className="font-hud text-[9px] text-lav">FASHN · In progress</p>
+                    <p className="font-display mt-2 text-2xl italic text-bone">
+                      Tailoring your fitting
+                    </p>
+                    <p className="mt-2 text-xs font-medium text-bone/45">
+                      Draping garments on your model…
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : latestLook ? (
+              <>
+                <button
+                  className="absolute inset-0 block"
+                  onClick={() => openLookPreview(latestLook)}
+                  type="button"
+                  aria-label="View fitting larger"
+                >
+                  <motion.img
+                    key={latestLook.id}
+                    initial={{ opacity: 0, scale: 0.985 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ duration: 0.5, ease: "easeOut" }}
+                    src={latestLook.imageUrl}
+                    alt="Latest generated fitting"
+                    className="h-full w-full object-cover"
+                    onError={() =>
+                      setBrokenLookIds((prev) => {
+                        const next = new Set(prev);
+                        next.add(latestLook.id);
+                        return next;
+                      })
+                    }
+                  />
+                </button>
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/50 to-transparent" />
+                <div className="pointer-events-none absolute left-3 top-3">
+                  <p className="font-hud rounded-full bg-ink/70 px-2.5 py-1 text-[8px] text-gold backdrop-blur">
+                    Latest fitting · {new Date(latestLook.createdAt).toLocaleDateString()}
+                  </p>
+                  {latestSupport ? (
+                    <p className="font-hud mt-1 w-fit rounded-full bg-ink/70 px-2.5 py-1 text-[7px] normal-case tracking-wide text-bone/60 backdrop-blur">
+                      {latestSupport}
+                    </p>
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="canvas-floor" aria-hidden />
+                <PremiumEmptyState
+                  className="h-full"
+                  icon={<Sparkles size={22} />}
+                  eyebrow="Virtual Fitting Room"
+                  title="Your fitting room awaits."
+                  sub="Add garments from the wardrobe, choose your model, and your generated fitting appears here."
+                />
+              </>
+            )}
+          </div>
+          <div className="border-t border-[var(--line)] p-4 sm:px-6">
+            {renderGenerateCTA()}
+          </div>
+        </div>
+
+        {renderFittingsGallery()}
+        {renderSavedOutfitsSection()}
+      </div>
+    );
+  }
+
+  /** RIGHT PANE — the styling inspector. */
+  function renderInspector() {
+    const latestLook = renderableLooks[0];
+    const allModels = [...defaultAIModels, ...aiModels];
+    const activeModel = allModels.find((model) => model.id === activeAIModelId);
+    return (
+      <div className="space-y-4">
+        <div className="panel overflow-hidden">
+          <InspectorSection
+            title="Choose your model"
+            hint={
+              activeModel
+                ? `${activeModel.name} — ${activeModel.tag}`
+                : "Using your saved profile details."
+            }
+            action={
+              <button
+                className="font-hud inline-flex items-center gap-1 text-[8px] text-gold hover:underline"
+                onClick={() => setActivePage("models")}
+                type="button"
+              >
+                Casting
+                <ArrowUpRight size={10} />
+              </button>
+            }
+          >
+            {renderModelChips()}
+          </InspectorSection>
+
+          <InspectorSection
+            title="Model details"
+            hint="Optional — only filled fields reach the prompt."
+            action={
+              <button
+                className="font-hud text-[8px] text-bone/50 hover:text-bone"
+                onClick={() => setShowModelPreferences((current) => !current)}
+                type="button"
+              >
+                {showModelPreferences ? "Hide" : "Edit"}
+              </button>
+            }
+          >
+            <AnimatePresence initial={false}>
+              {showModelPreferences && (
+                <motion.div
+                  key="inspector-model-details"
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18 }}
+                >
+                  {renderModelDetails()}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </InspectorSection>
+
+          <InspectorSection title="Style notes" hint="Fit, color, mood — optional.">
+            {renderStyleNotes()}
+          </InspectorSection>
+
+          <InspectorSection
+            title="References"
+            hint="FASHN uses up to 2 garment images directly."
+          >
+            {renderDirectRefs()}
+          </InspectorSection>
+
+          {latestLook && (
+            <InspectorSection title="Latest fitting">
+              {renderExportActions(latestLook)}
+            </InspectorSection>
+          )}
+        </div>
+
+        <PlanUsageCard
+          page="2d"
+          plan={planTier}
+          headlineStat={
+            planTier === "pro"
+              ? "Unlimited fittings"
+              : `${used2D} / ${limit2D} fittings today`
+          }
+          supportLine={
+            planTier === "pro"
+              ? "Pro plan active"
+              : `${remaining2D} free fitting${remaining2D === 1 ? "" : "s"} remaining`
+          }
+          note={
+            planTier === "pro"
+              ? "Your plan stays active until you cancel."
+              : undefined
+          }
+          ctaLabel="Upgrade for unlimited fittings"
+          onUpgrade={() => openUpgradeModal("2d_daily_limit")}
+          onManagePlan={openSettings}
+        />
       </div>
     );
   }
@@ -4502,13 +5246,13 @@ export default function Home() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="font-hud flex items-center gap-2 text-[10px] text-bone/50">
-              Saved Outfits
-              <span className="font-hud rounded-full bg-volt px-2 py-0.5 text-[9px] text-ink">
+              Saved looks
+              <span className="font-hud rounded-full bg-gold px-2 py-0.5 text-[9px] text-ink">
                 Premium
               </span>
             </p>
             <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
-              Your saved compositions
+              Looks worth keeping
             </h2>
           </div>
           {userIsPaid && savedOutfits.length > 0 && (
@@ -4520,7 +5264,7 @@ export default function Home() {
 
         {isGuest ? (
           <div className="well mt-4 border-dashed p-6 text-center">
-            <Bookmark className="mx-auto text-volt" size={22} />
+            <Bookmark className="mx-auto text-gold" size={22} />
             <p className="mt-2 text-sm font-bold text-bone">
               Create an account to save outfits.
             </p>
@@ -4536,17 +5280,17 @@ export default function Home() {
             </button>
           </div>
         ) : !userIsPaid ? (
-          <div className="relative mt-4 overflow-hidden rounded-2xl border border-volt/25 bg-gradient-to-br from-volt/10 via-transparent to-transparent p-6 text-center">
-            <Lock className="mx-auto text-volt" size={22} />
+          <div className="relative mt-4 overflow-hidden rounded-2xl border border-gold/25 bg-gradient-to-br from-gold/10 via-transparent to-transparent p-6 text-center">
+            <Lock className="mx-auto text-gold" size={22} />
             <p className="mt-2 text-sm font-bold text-bone">
-              Saved Outfits is a Premium feature.
+              Saved looks are a Premium feature.
             </p>
             <p className="mx-auto mt-1 max-w-md text-sm font-medium leading-6 text-bone/55">
               Save generated looks with the exact closet items, model settings, and style
               notes used to create them.
             </p>
             <button
-              className="btn-volt button-sheen mt-4 rounded-xl px-5 py-2.5 text-sm font-bold"
+              className="btn-gold button-sheen mt-4 rounded-xl px-5 py-2.5 text-sm font-bold"
               onClick={() => openUpgradeModal("saved_outfits")}
               type="button"
             >
@@ -4555,11 +5299,11 @@ export default function Home() {
           </div>
         ) : savedOutfits.length === 0 ? (
           <div className="well mt-4 border-dashed p-6 text-center">
-            <Bookmark className="mx-auto text-volt" size={22} />
-            <p className="mt-2 text-sm font-bold text-bone">No saved outfits yet.</p>
+            <Bookmark className="mx-auto text-gold" size={22} />
+            <p className="mt-2 text-sm font-bold text-bone">Nothing saved yet.</p>
             <p className="mx-auto mt-1 max-w-md text-sm font-medium leading-6 text-bone/50">
-              Generate a look, then tap “Save Outfit” to keep its closet items, model,
-              and style notes together.
+              Generate a fitting, then tap “Save look” to keep its garments, model, and
+              style notes together.
             </p>
           </div>
         ) : (
@@ -4589,7 +5333,7 @@ export default function Home() {
                         ) : (
                           <div className="grid aspect-[4/5] w-full place-items-center px-4 text-center">
                             <div>
-                              <Bookmark className="mx-auto text-volt" size={22} />
+                              <Bookmark className="mx-auto text-gold" size={22} />
                               <p className="mt-2 text-sm font-bold text-bone">
                                 Preview expired
                               </p>
@@ -4629,7 +5373,7 @@ export default function Home() {
                           onClick={() => applySavedOutfit(saved)}
                           type="button"
                         >
-                          Use Outfit
+                          Wear this look
                         </button>
                         <div className="grid grid-cols-2 gap-2">
                           <button
@@ -4639,7 +5383,7 @@ export default function Home() {
                             type="button"
                           >
                             <Eye size={14} />
-                            View 2D Model
+                            View fitting
                           </button>
                           <button
                             className="btn-ghost inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold disabled:opacity-40"
@@ -4748,7 +5492,7 @@ export default function Home() {
           saveOutfitLabel={
             imagePreview.look && savedOutfitForLook(imagePreview.look.id)
               ? "Saved ✓"
-              : "Save Outfit"
+              : "Save look"
           }
           onGenerate3D={
             imagePreview.look
@@ -4907,7 +5651,7 @@ export default function Home() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-hud text-[10px] text-volt">Wardrobe—AI</p>
+                  <p className="font-hud text-[10px] text-gold">Wardrobe—AI</p>
                   <p className="mt-1 text-sm font-bold text-bone">
                     {notification.text}
                   </p>
@@ -4931,139 +5675,85 @@ export default function Home() {
 
       <div className="relative z-10 flex min-h-screen flex-col">
         <header className="glass-bar sticky top-0 z-30">
-          <div className="mx-auto w-full max-w-[1540px] px-4 pt-[max(0.65rem,env(safe-area-inset-top))] sm:px-6">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pb-2.5">
-              <button
-                className="flex items-baseline gap-2.5 text-left"
-                onClick={() => setActivePage("tryon")}
-                type="button"
-              >
-                <span className="font-display text-[26px] italic leading-none tracking-tight text-bone sm:text-[30px]">
-                  Wardrobe
-                </span>
-                <span className="font-hud text-[10px] text-volt">—AI · Studio</span>
-              </button>
+          <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-3 px-3 pb-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] sm:px-5">
+            <button
+              className="flex items-baseline gap-2 text-left"
+              onClick={() => setActivePage("tryon")}
+              type="button"
+            >
+              <span className="font-display text-[22px] italic leading-none tracking-tight text-bone sm:text-[26px]">
+                Wardrobe
+              </span>
+              <span className="font-hud text-[9px] text-gold">—AI</span>
+            </button>
 
-              <div className="flex items-center gap-2">
-                {isGuest ? (
-                  <>
-                    <span className="font-hud hidden rounded-full border border-warn/40 bg-warn/10 px-3 py-1.5 text-[10px] text-warn md:inline">
-                      Guest session
-                    </span>
-                    <button
-                      className="btn-bone rounded-full px-4 py-2 text-xs font-bold"
-                      onClick={() => setShowProfile(true)}
-                      type="button"
-                    >
-                      Create account to save
-                    </button>
-                  </>
-                ) : (
-                  <span className="font-hud hidden rounded-full border border-volt/30 bg-volt/10 px-3 py-1.5 text-[10px] normal-case tracking-normal text-volt md:inline">
-                    {welcomeGreeting(welcomeName)}
-                  </span>
-                )}
+            <div className="hidden min-w-0 text-center md:block">
+              <p className="font-hud text-[8px] text-lav">
+                {MODE_META[activePage].eyebrow}
+              </p>
+              <p className="font-display truncate text-base italic leading-tight text-bone/90">
+                {MODE_META[activePage].title}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {isGuest ? (
                 <button
-                  className="btn-ghost hidden max-w-[210px] truncate rounded-full px-4 py-2 text-xs font-bold sm:block"
+                  className="btn-gold rounded-full px-3.5 py-2 text-xs font-bold"
                   onClick={() => setShowProfile(true)}
                   type="button"
                 >
-                  {accountEmail}
+                  Create account
                 </button>
+              ) : (
+                <span className="font-hud hidden rounded-full border border-gold/30 bg-gold/10 px-3 py-1.5 text-[9px] normal-case tracking-normal text-gold lg:inline">
+                  {welcomeGreeting(welcomeName)}
+                </span>
+              )}
+              <button
+                className="btn-ghost hidden max-w-[190px] truncate rounded-full px-3.5 py-2 text-xs font-bold sm:block"
+                onClick={() => setShowProfile(true)}
+                type="button"
+              >
+                {accountEmail}
+              </button>
+              <button
+                aria-label="Settings"
+                className={`grid h-9 w-9 place-items-center rounded-full border transition active:translate-y-px ${
+                  activePage === "settings"
+                    ? "border-bone bg-bone text-ink"
+                    : "border-[var(--line)] bg-ink-3 text-bone/70 hover:border-[var(--line-strong)] hover:text-bone"
+                }`}
+                onClick={() => setActivePage("settings")}
+                type="button"
+              >
+                <Settings size={15} />
+              </button>
+              {authUser ? (
                 <button
-                  aria-label="Settings"
-                  className={`grid h-10 w-10 place-items-center rounded-full border transition active:translate-y-px ${
-                    activePage === "settings"
-                      ? "border-bone bg-bone text-ink"
-                      : "border-[var(--line)] bg-ink-3 text-bone/70 hover:border-[var(--line-strong)] hover:text-bone"
-                  }`}
-                  onClick={() => setActivePage("settings")}
+                  className="btn-bone grid h-9 w-9 place-items-center rounded-full"
+                  onClick={signOut}
                   type="button"
+                  aria-label="Sign out"
                 >
-                  <Settings size={16} />
+                  <LogOut size={14} />
                 </button>
-                {authUser ? (
-                  <button
-                    className="btn-bone grid h-10 w-10 place-items-center rounded-full"
-                    onClick={signOut}
-                    type="button"
-                    aria-label="Sign out"
-                  >
-                    <LogOut size={15} />
-                  </button>
-                ) : (
-                  <button
-                    className="btn-bone grid h-10 w-10 place-items-center rounded-full"
-                    onClick={() => setShowProfile(true)}
-                    type="button"
-                    aria-label="Sign in"
-                  >
-                    <LogIn size={15} />
-                  </button>
-                )}
-              </div>
+              ) : (
+                <button
+                  className="btn-bone grid h-9 w-9 place-items-center rounded-full"
+                  onClick={() => setShowProfile(true)}
+                  type="button"
+                  aria-label="Sign in"
+                >
+                  <LogIn size={14} />
+                </button>
+              )}
             </div>
-
-            {/* Studio rail — numbered like a campaign call sheet. The active pill
-                slides between tabs via a shared layoutId. */}
-            <nav
-              aria-label="Studios"
-              className="studio-tabs -mx-1 flex snap-x items-center gap-1.5 overflow-x-auto px-1 pb-3"
-            >
-              {(
-                [
-                  ["tryon", "01", "Try-On Studio"],
-                  ["product", "02", "Product to Model"],
-                  ["ghost", "03", "Ghost Mannequin"],
-                  ["models", "04", "AI Models"],
-                  ["studio3d", "05", "3D Studio"],
-                  ["closet", "06", "Closet"],
-                ] as Array<[AppPage, string, string]>
-              ).map(([page, indexLabel, label]) => {
-                const isActive = activePage === page;
-                return (
-                  <button
-                    key={page}
-                    className={`relative shrink-0 snap-start whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition active:translate-y-px ${
-                      isActive ? "text-ink" : "text-bone/55 hover:text-bone"
-                    }`}
-                    onClick={() => {
-                      setActivePage(page);
-                      if (page === "studio3d") setUnread3DCount(0);
-                    }}
-                    type="button"
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="studio-tab-pill"
-                        className="absolute inset-0 rounded-full bg-bone"
-                        transition={{ type: "spring", stiffness: 480, damping: 40 }}
-                      />
-                    )}
-                    <span className="relative z-10 flex items-center gap-2">
-                      <span
-                        className={`font-hud text-[9px] ${
-                          isActive ? "text-ink/45" : "text-volt/70"
-                        }`}
-                      >
-                        {indexLabel}
-                      </span>
-                      {label}
-                    </span>
-                    {page === "studio3d" && unread3DCount > 0 && (
-                      <span className="absolute -right-1 -top-1 z-20 grid h-5 min-w-5 place-items-center rounded-full bg-volt px-1 text-[10px] font-bold text-ink">
-                        {unread3DCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
           </div>
         </header>
 
         {isGuest && activePage !== "settings" && (
-          <div className="mx-auto w-full max-w-[1540px] px-4 pt-4 sm:px-6">
+          <div className="mx-auto w-full max-w-[1600px] px-3 pt-4 sm:px-5">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn/30 bg-warn/[0.06] px-4 py-3 text-sm font-medium text-warn">
               <span>
                 {activePage === "closet" &&
@@ -5087,815 +5777,157 @@ export default function Home() {
           </div>
         )}
 
-        <div className="mx-auto flex w-full max-w-[1540px] flex-1 flex-col px-4 pb-24 pt-5 sm:px-6">
+        <div className="mx-auto flex w-full max-w-[1600px] flex-1 items-start gap-4 px-3 pb-28 pt-4 sm:px-5 lg:pb-10">
+        <ModeRail
+          variant="desktop"
+          modes={STUDIO_MODES}
+          active={activePage}
+          onSelect={(id) => {
+            setActivePage(id);
+            if (id === "studio3d") setUnread3DCount(0);
+          }}
+          badges={{ studio3d: unread3DCount }}
+        />
+        <div className="min-w-0 flex-1">
         <AnimatePresence mode="wait" initial={false}>
-        <AnimatedPage key={activePage} className="flex flex-1 flex-col">
+        <AnimatedPage key={activePage} className="flex flex-col">
 
         {FASHN_STUDIO_PAGES.includes(activePage) && (
-          <section className="grid flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
-            <div className="space-y-5">
-              {/* Cinematic studio hero */}
-              <div className="panel relative overflow-hidden p-6 sm:p-8">
-                <div
-                  className="pointer-events-none absolute -right-28 -top-28 h-80 w-80 rounded-full bg-volt/[0.07] blur-3xl"
-                  aria-hidden
-                />
-                <div className="relative flex flex-wrap items-start justify-between gap-5">
-                  <div className="min-w-0">
-                    <p className="font-hud text-[10px] text-volt">
-                      {activePage === "tryon"
-                        ? "Studio 01 — AI Try-On"
-                        : "Studio 02 — Product to Model"}
-                    </p>
-                    <h1 className="font-display mt-3 text-[42px] italic leading-[0.94] tracking-tight text-bone sm:text-6xl">
-                      {activePage === "tryon" ? (
-                        <>
-                          Dress your
-                          <br />
-                          AI model.
-                        </>
-                      ) : (
-                        <>
-                          Product, meet
-                          <br />
-                          your model.
-                        </>
-                      )}
-                    </h1>
-                    <p className="mt-4 max-w-2xl text-sm font-medium leading-6 text-bone/55">
-                      {activePage === "tryon"
-                        ? "Pick a model, build an outfit from your closet, and generate a realistic try-on preview. Finished looks can move straight into the 3D studio."
-                        : "Use your clothing references and style notes to generate a realistic editorial model shot. Extra selected items are included through prompt guidance."}
-                    </p>
-                  </div>
-                  <div className="well px-4 py-3 text-sm font-bold text-bone">
-                    {planLabel} plan
-                    <span className="font-hud mt-1 block text-[9px] text-bone/45">
-                      {isPremium ? "Unlimited 2D looks" : "3 free 2D looks daily"}
-                    </span>
-                  </div>
-                </div>
-                <div className="relative mt-6 border-t border-[var(--line)] pt-3">
-                  <Ticker
-                    items={[
-                      "AI Try-On",
-                      "Product to Model",
-                      "Ghost Mannequin",
-                      "AI Models",
-                      "3D Studio",
-                      "Wardrobe—AI",
-                    ]}
-                  />
-                </div>
-                {activePage === "tryon" && (
-                  <div className="relative mt-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                    {(
-                      [
-                        ["product", "02", "Product to Model", "Editorial product shots"],
-                        ["ghost", "03", "Ghost Mannequin", "Clean ecommerce images"],
-                        ["models", "04", "AI Models", "Create reusable models"],
-                        ["studio3d", "05", "3D Studio", "Looks become 3D models"],
-                      ] as Array<[AppPage, string, string, string]>
-                    ).map(([page, num, label, blurb], i) => (
-                      <Reveal key={page} index={i} delayBase={0.12}>
-                        <button
-                          className="group w-full rounded-2xl border border-[var(--line)] bg-ink-3 px-4 py-3 text-left transition hover:border-volt/50 active:translate-y-px"
-                          onClick={() => setActivePage(page)}
-                          type="button"
-                        >
-                          <span className="flex items-center justify-between">
-                            <span className="font-hud text-[9px] text-volt/70">{num}</span>
-                            <ArrowUpRight
-                              size={13}
-                              className="text-bone/25 transition group-hover:text-volt"
-                            />
-                          </span>
-                          <span className="mt-1.5 block text-sm font-bold text-bone">
-                            {label}
-                          </span>
-                          <span className="block text-xs font-medium text-bone/45">
-                            {blurb}
-                          </span>
-                        </button>
-                      </Reveal>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {renderModelSelector()}
-
-              <div className="flex flex-wrap items-end justify-between gap-3 pt-1">
-                <div>
-                  <p className="font-hud text-[10px] text-volt">
-                    {activePage === "product" ? "Product references" : "Outfit builder"}
-                  </p>
-                  <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
-                    {activePage === "product"
-                      ? "Select the products to feature"
-                      : "Select clothing by category"}
-                  </h2>
-                </div>
-                <p className="text-sm font-medium text-bone/45">
-                  Upload, select from your closet, then generate.
+          <section className="flex-1">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="font-hud text-[9px] text-gold">
+                  {MODE_META[activePage].eyebrow}
                 </p>
+                <h1 className="font-display mt-1.5 text-3xl italic leading-none tracking-tight text-bone sm:text-4xl">
+                  {MODE_META[activePage].title}
+                </h1>
               </div>
-
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {clothingCategories.map((category, categoryIndex) => {
-                  const item = outfit[category];
-                  const uploadCount = getCategoryUploadCount(planUser, category);
-
-                  return (
-                    <Reveal key={category} index={categoryIndex}>
-                      <article
-                        onDragOver={(event) => {
-                          event.preventDefault();
-                          setDragOverCategory(category);
-                        }}
-                        onDragLeave={() =>
-                          setDragOverCategory((current) =>
-                            current === category ? null : current
-                          )
-                        }
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          setDragOverCategory(null);
-                          void handleClothingUpload(event.dataTransfer.files, category);
-                        }}
-                        className={`panel h-full p-4 transition ${
-                          selectedCategory === category
-                            ? "border-[var(--line-strong)]"
-                            : ""
-                        } ${dragOverCategory === category ? "dropzone-active" : ""}`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <h2 className="flex items-baseline gap-2 text-lg font-bold text-bone">
-                            <span className="font-hud text-[9px] text-bone/35">
-                              R—{categoryIndex + 1}
-                            </span>
-                            {category}
-                          </h2>
-                          <span
-                            className={`font-hud rounded-full px-2.5 py-1 text-[9px] ${
-                              item
-                                ? "bg-volt text-ink"
-                                : "border border-[var(--line)] bg-ink-3 text-bone/45"
-                            }`}
-                          >
-                            {item ? "Selected" : "Open"}
-                          </span>
-                        </div>
-                        {!userIsPaid && (
-                          <p className="font-hud mt-2 text-[9px] text-bone/40">
-                            {uploadCount} / {freeUploadLimitPerCategory} free uploads today
-                          </p>
-                        )}
-
-                        {item ? (
-                          <motion.div
-                            key={item.id}
-                            initial={{ opacity: 0, y: 6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.25 }}
-                            className="well mt-4 flex items-center gap-3 p-3"
-                          >
-                            <img
-                              src={item.imageUrl}
-                              alt={item.name}
-                              className="h-16 w-16 rounded-lg object-cover"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-bold text-bone">
-                                {item.name}
-                              </p>
-                              <p className="font-hud mt-1 text-[9px] text-bone/40">
-                                {item.temporary ? "Temporary" : "Saved"} ·{" "}
-                                {formatBytes(item.fileSize)}
-                              </p>
-                            </div>
-                            <button
-                              aria-label={`Clear ${category.toLowerCase()} selection`}
-                              className="btn-ghost grid h-8 w-8 flex-none place-items-center rounded-lg text-bone/60"
-                              onClick={() => clearOutfitCategory(category)}
-                              type="button"
-                            >
-                              <X size={13} />
-                            </button>
-                          </motion.div>
-                        ) : (
-                          <div className="well mt-4 border-dashed p-4 text-center text-sm font-medium text-bone/40">
-                            Add a {category.toLowerCase()} reference
-                            <span className="hidden sm:inline"> — or drop an image here</span>
-                            .
-                          </div>
-                        )}
-
-                        <div className="mt-4 grid gap-2">
-                          <label className="btn-bone flex cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold">
-                            <UploadCloud size={15} />
-                            Upload {category.toLowerCase()}
-                            <input
-                              accept="image/*"
-                              className="sr-only"
-                              type="file"
-                              onChange={(event) => {
-                                void handleClothingUpload(event.currentTarget.files, category);
-                                event.currentTarget.value = "";
-                              }}
-                            />
-                          </label>
-                          <button
-                            className="btn-ghost rounded-xl px-4 py-3 text-sm font-bold"
-                            onClick={() => setActivePage("closet")}
-                            type="button"
-                          >
-                            Select from closet
-                          </button>
-                        </div>
-                      </article>
-                    </Reveal>
-                  );
-                })}
-                {/* 6th card: Direct References — up to 2 garments, composited into one
-                    labeled product board (FASHN's product-to-model takes one image). */}
-                {(() => {
-                  const selectedOutfitItems = Object.values(outfit).filter(
-                    (i) => i && (i.imageUrl || i.name)
-                  );
-                  const directRefIds = resolveDirectRefIds(outfit, directRefOverride);
-                  return (
-                    <Reveal index={clothingCategories.length}>
-                      <article className="panel h-full border-volt/30 p-4">
-                        <div className="flex items-center justify-between gap-3">
-                          <h2 className="text-lg font-bold text-bone">Direct References</h2>
-                          <span className="font-hud rounded-full bg-volt px-2.5 py-1 text-[9px] text-ink">
-                            FASHN
-                          </span>
-                        </div>
-                        <p className="mt-2 text-xs font-medium leading-5 text-bone/50">
-                          FASHN takes one product image, so your 2 direct references are
-                          combined into a single labeled product board. Any other selected
-                          items are described in the prompt with your style notes.
-                        </p>
-                        <div className="mt-3 grid grid-cols-2 gap-2">
-                          {[0, 1].map((slot) => {
-                            const id = directRefIds[slot];
-                            const item = id
-                              ? selectedOutfitItems.find((i) => i.id === id)
-                              : undefined;
-                            return (
-                              <div key={slot} className="well p-2">
-                                <p className="font-hud text-[9px] text-volt">
-                                  Slot 0{slot + 1}
-                                </p>
-                                {item ? (
-                                  <motion.div
-                                    key={item.id}
-                                    initial={{ opacity: 0 }}
-                                    animate={{ opacity: 1 }}
-                                    className="mt-1 flex items-center gap-2"
-                                  >
-                                    <img
-                                      src={item.imageUrl}
-                                      alt={item.name}
-                                      className="h-10 w-10 rounded object-cover"
-                                    />
-                                    <p className="min-w-0 truncate text-xs font-bold text-bone">
-                                      {item.name}
-                                    </p>
-                                  </motion.div>
-                                ) : (
-                                  <p className="mt-1 text-xs font-medium text-bone/30">
-                                    Empty
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                        {selectedOutfitItems.length ? (
-                          <div className="mt-3">
-                            <p className="font-hud text-[9px] text-bone/40">
-                              Choose up to 2 direct images
-                            </p>
-                            <div className="mt-1.5 space-y-1">
-                              {selectedOutfitItems.map((item) => {
-                                const isDirect = directRefIds.includes(item.id);
-                                return (
-                                  <button
-                                    key={item.id}
-                                    type="button"
-                                    onClick={() => toggleDirectRef(item.id)}
-                                    className={`flex w-full items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-xs font-semibold transition ${
-                                      isDirect
-                                        ? "border-volt/60 bg-volt/10 text-bone"
-                                        : "border-[var(--line)] bg-ink-3 text-bone/70 hover:border-[var(--line-strong)]"
-                                    }`}
-                                  >
-                                    <span
-                                      className={`grid h-4 w-4 flex-none place-items-center rounded border text-[10px] ${
-                                        isDirect
-                                          ? "border-volt bg-volt text-ink"
-                                          : "border-[var(--line-strong)] text-transparent"
-                                      }`}
-                                    >
-                                      ✓
-                                    </span>
-                                    <img
-                                      src={item.imageUrl}
-                                      alt={item.name}
-                                      className="h-7 w-7 flex-none rounded object-cover"
-                                    />
-                                    <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                                    <span className="font-hud flex-none text-[9px] text-bone/35">
-                                      {item.category}
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                            {selectedOutfitItems.length > 2 && (
-                              <p className="mt-2 text-[11px] font-medium text-warn">
-                                Extra selected items will be converted into prompt guidance.
-                              </p>
-                            )}
-                          </div>
-                        ) : (
-                          <p className="mt-3 text-xs font-medium text-bone/40">
-                            Select clothing in the cards above to choose direct references.
-                          </p>
-                        )}
-                      </article>
-                    </Reveal>
-                  );
-                })()}
-              </div>
-
-              {renderClosetStrip()}
-
-              <div className="panel p-5 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="font-hud text-[10px] text-volt">Generated Looks</p>
-                    <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
-                      2D preview gallery
-                    </h2>
-                  </div>
-                  {generatedImageUrl && (
-                    <button
-                      className="btn-ghost inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold"
-                      onClick={() => downloadAsset(generatedImageUrl, "wardrobe-ai-look.png")}
-                      type="button"
-                    >
-                      <Download size={14} />
-                      Download latest
-                    </button>
-                  )}
-                </div>
-
-                {isGenerating || renderableLooks.length ? (
-                  <>
-                  <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {isGenerating && (
-                      <GeneratingPanel
-                        eyebrow="FASHN · In progress"
-                        title="Creating your look"
-                        lines={["Model identity locked", "Compositing references"]}
-                      />
-                    )}
-                    {visibleLooks.map((look, lookIndex) => (
-                      <Reveal key={look.id} index={lookIndex}>
-                        <article className="editorial-card overflow-hidden rounded-2xl border border-[var(--line)] bg-ink-3">
-                          <button
-                            className="block w-full overflow-hidden bg-ink text-left"
-                            onClick={() => openLookPreview(look)}
-                            type="button"
-                            aria-label="View 2D look larger"
-                          >
-                            <img
-                              src={look.imageUrl}
-                              alt="Generated wardrobe preview"
-                              className="editorial-img aspect-[4/5] w-full object-cover"
-                              onError={() =>
-                                setBrokenLookIds((prev) => {
-                                  const next = new Set(prev);
-                                  next.add(look.id);
-                                  return next;
-                                })
-                              }
-                            />
-                          </button>
-                          <div className="space-y-3 p-4">
-                            <div>
-                              <p className="text-sm font-bold text-bone">Wardrobe preview</p>
-                              <p className="font-hud mt-0.5 text-[9px] text-bone/40">
-                                {new Date(look.createdAt).toLocaleString()}
-                              </p>
-                              <p className="font-hud mt-1 text-[9px] text-bone/30">
-                                {look.mode || "2D outfit preview"}
-                              </p>
-                              {look.categorySupport && formatCategorySupport(look.categorySupport) ? (
-                                <p className="mt-1 text-[11px] font-medium text-bone/45">
-                                  {formatCategorySupport(look.categorySupport)}
-                                </p>
-                              ) : null}
-                            </div>
-                            <button
-                              className="btn-ghost inline-flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
-                              onClick={() => openLookPreview(look)}
-                              type="button"
-                            >
-                              <Eye size={14} />
-                              View 2D Model
-                            </button>
-                            <div className="grid grid-cols-2 gap-2">
-                              <button
-                                className="btn-ghost inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
-                                onClick={() => downloadAsset(look.imageUrl, `${look.id}.png`)}
-                                type="button"
-                              >
-                                <Download size={14} />
-                                Download
-                              </button>
-                              <button
-                                className="btn-ghost inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
-                                onClick={() =>
-                                  void shareAsset({
-                                    id: look.id,
-                                    kind: "2d",
-                                    imageUrl: look.imageUrl,
-                                  })
-                                }
-                                type="button"
-                              >
-                                <Share2 size={14} />
-                                Share
-                              </button>
-                            </div>
-                            <button
-                              className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition active:translate-y-px ${
-                                savedOutfitForLook(look.id)
-                                  ? "border-volt/50 bg-volt/12 text-volt"
-                                  : "btn-ghost"
-                              }`}
-                              onClick={() => saveOutfitFromLook(look)}
-                              type="button"
-                            >
-                              <Bookmark size={14} />
-                              {savedOutfitForLook(look.id) ? "Saved ✓" : "Save Outfit"}
-                            </button>
-                            <button
-                              className="btn-volt w-full rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-50"
-                              disabled={isGenerating3D}
-                              onClick={() => void generate3DModel(look)}
-                              type="button"
-                            >
-                              Generate 3D model
-                            </button>
-                          </div>
-                        </article>
-                      </Reveal>
-                    ))}
-                  </div>
-                  <GalleryExpandControls
-                    label="2D looks"
-                    total={renderableLooks.length}
-                    visibleCount={visibleLooks.length}
-                    onShowMore={() =>
-                      setVisible2DCount((current) => current + GALLERY_SHOW_MORE_BATCH)
-                    }
-                    onShowLess={() => setVisible2DCount(GALLERY_INITIAL_VISIBLE)}
-                  />
-                  </>
-                ) : (
-                  <div className="well mt-5 border-dashed p-8 text-center">
-                    <Sparkles className="mx-auto text-volt" size={26} />
-                    <p className="mt-3 text-sm font-bold text-bone">No 2D looks yet.</p>
-                    <p className="mt-1 text-sm font-medium text-bone/50">
-                      Build an outfit and generate your first wardrobe preview.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {renderSavedOutfitsSection()}
+              <span className="font-hud rounded-full border border-[var(--line)] bg-ink-3 px-3 py-1.5 text-[9px] text-bone/60">
+                {planLabel} · {isPremium ? "Unlimited fittings" : `${remaining2D} left today`}
+              </span>
             </div>
 
-            <aside className="space-y-4 lg:sticky lg:top-28 lg:self-start">
-              <PlanUsageCard
-                page="2d"
-                plan={planTier}
-                headlineStat={
-                  planTier === "pro"
-                    ? "Unlimited 2D looks"
-                    : `${used2D} / ${limit2D} 2D looks used today`
-                }
-                supportLine={
-                  planTier === "pro"
-                    ? "Pro plan active"
-                    : `${remaining2D} free look${remaining2D === 1 ? "" : "s"} remaining today`
-                }
-                note={
-                  planTier === "pro"
-                    ? "Your 2D generation is unlocked. Your plan stays active until you cancel."
-                    : undefined
-                }
-                ctaLabel="Upgrade for unlimited 2D looks"
-                onUpgrade={() => openUpgradeModal("2d_daily_limit")}
-                onManagePlan={openSettings}
+            {/* Desktop: wardrobe drawer / fitting room / styling inspector */}
+            <WorkspaceShell
+              wardrobe={renderWardrobeDrawer()}
+              stage={renderFittingCanvas()}
+              inspector={renderInspector()}
+            />
+
+            {/* Mobile: guided fitting flow */}
+            <div className="lg:hidden">
+              <StepBar
+                steps={["Model", "Garments", "Style", "Fitting"]}
+                active={fittingStep}
+                onSelect={setFittingStep}
               />
-
-              <div className="panel p-5">
-                <button
-                  className="flex w-full items-center justify-between gap-3 text-left"
-                  onClick={() => setShowModelPreferences((current) => !current)}
-                  type="button"
-                >
-                  <span>
-                    <span className="font-hud block text-[10px] text-bone/50">
-                      Model Preferences
-                    </span>
-                    <span className="font-display mt-1 block text-xl italic text-bone">
-                      Optional model details
-                    </span>
-                  </span>
-                  <span className="font-hud rounded-full border border-[var(--line)] bg-ink-3 px-3 py-1 text-[10px] text-bone/60">
-                    {showModelPreferences ? "Hide" : "Edit"}
-                  </span>
-                </button>
-                <p className="mt-2 text-sm font-medium leading-6 text-bone/45">
-                  Leave blank for a neutral fashion model. Only provided details are sent to generation prompts.
-                </p>
-
-                <AnimatePresence initial={false}>
-                  {showModelPreferences && (
-                    <motion.div
-                      key="model-prefs"
-                      initial={{ opacity: 0, y: -6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.2 }}
-                      className="mt-4 grid gap-3 sm:grid-cols-2"
-                    >
-                      <input
-                        className="field px-3 py-3 text-sm font-semibold"
-                        onChange={(event) =>
-                          setModelPreferences((current) => ({ ...current, age: event.target.value }))
-                        }
-                        placeholder="Age"
-                        value={modelPreferences.age}
-                      />
-                      <select
-                        className="field px-3 py-3 text-sm font-semibold"
-                        onChange={(event) =>
-                          setProfile((current) => ({
-                            ...current,
-                            gender: event.target.value as Profile["gender"],
-                          }))
-                        }
-                        value={profile.gender}
-                      >
-                        <option>Woman</option>
-                        <option>Man</option>
-                      </select>
-                      <input
-                        className="field px-3 py-3 text-sm font-semibold"
-                        onChange={(event) =>
-                          setProfile((current) => ({ ...current, height: event.target.value }))
-                        }
-                        placeholder="Height"
-                        value={profile.height}
-                      />
-                      <input
-                        className="field px-3 py-3 text-sm font-semibold"
-                        onChange={(event) =>
-                          setProfile((current) => ({ ...current, weight: event.target.value }))
-                        }
-                        placeholder="Weight"
-                        value={profile.weight}
-                      />
-                      <input
-                        className="field px-3 py-3 text-sm font-semibold"
-                        onChange={(event) =>
-                          setModelPreferences((current) => ({
-                            ...current,
-                            skinTone: event.target.value,
-                          }))
-                        }
-                        placeholder="Skin tone"
-                        value={modelPreferences.skinTone}
-                      />
-                      <select
-                        className="field px-3 py-3 text-sm font-semibold"
-                        onChange={(event) =>
-                          setProfile((current) => ({
-                            ...current,
-                            ethnicity: event.target.value as Profile["ethnicity"],
-                          }))
-                        }
-                        value={profile.ethnicity}
-                      >
-                        {ethnicities.map((ethnicity) => (
-                          <option key={ethnicity}>{ethnicity}</option>
-                        ))}
-                      </select>
-                      <input
-                        className="field px-3 py-3 text-sm font-semibold"
-                        onChange={(event) =>
-                          setModelPreferences((current) => ({
-                            ...current,
-                            bodyType: event.target.value,
-                          }))
-                        }
-                        placeholder="Body type / build"
-                        value={modelPreferences.bodyType}
-                      />
-                      <input
-                        className="field px-3 py-3 text-sm font-semibold"
-                        onChange={(event) =>
-                          setModelPreferences((current) => ({
-                            ...current,
-                            hairStyle: event.target.value,
-                          }))
-                        }
-                        placeholder="Hair color / style"
-                        value={modelPreferences.hairStyle}
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              <div className="panel relative overflow-hidden p-5">
-                <div
-                  className="pointer-events-none absolute -right-16 -top-16 h-44 w-44 rounded-full bg-volt/[0.08] blur-3xl"
-                  aria-hidden
-                />
-                <p className="font-hud text-[10px] text-volt">Style Notes</p>
-                <textarea
-                  className="field mt-3 min-h-[132px] w-full resize-none rounded-2xl p-4 text-sm font-semibold"
-                  maxLength={userInputCharLimit}
-                  onChange={(event) => setClothingNotes(event.target.value.slice(0, userInputCharLimit))}
-                  placeholder="Describe the fit, color, occasion, or overall outfit idea..."
-                  value={clothingNotes}
-                />
-                <div className="font-hud mt-2 flex items-center justify-between text-[9px] text-bone/40">
-                  <span className="normal-case tracking-normal">
-                    Auto-enriched with your supporting items.
-                  </span>
-                  <span>
-                    {clothingNotes.length} / {userInputCharLimit}
-                  </span>
-                </div>
-
-                <button
-                  className="btn-volt button-sheen mt-4 flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
-                  disabled={isGenerating}
-                  onClick={() => void generateTryOn()}
-                  type="button"
-                >
-                  <WandSparkles size={17} />
-                  {isGenerating
-                    ? "Creating your look..."
-                    : activePage === "product"
-                      ? "Generate Product-to-Model Shot"
-                      : "Generate Try-On"}
-                </button>
-                <p className="mt-2 text-center text-xs font-medium text-bone/40">
-                  FASHN turns up to 2 selected images plus your style notes into an AI
-                  outfit preview; extra selected items become prompt guidance.
-                </p>
-                {generationMessage && (
-                  <motion.p
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="well mt-3 p-3 text-sm font-medium text-bone/70"
+              <div className="mt-4">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={fittingStep}
+                    initial={{ opacity: 0, x: 26 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -26 }}
+                    transition={{ duration: 0.22, ease: "easeOut" }}
                   >
-                    {generationMessage}
-                  </motion.p>
-                )}
-              </div>
-
-              <div className="panel p-5">
-                <p className="font-hud text-[10px] text-bone/50">Current Outfit</p>
-                {currentOutfitItems.length ? (
-                  <div className="mt-4 space-y-3">
-                    {currentOutfitItems.map((item) => (
-                      <motion.div
-                        key={item.id}
-                        initial={{ opacity: 0, x: 8 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ duration: 0.22 }}
-                        className="well flex items-center gap-3 p-3"
-                      >
-                        <img
-                          src={item.imageUrl}
-                          alt={item.name}
-                          className="h-14 w-14 rounded-xl object-cover"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-bold text-bone">{item.name}</p>
-                          <p className="font-hud mt-0.5 text-[9px] text-bone/40">
-                            {item.category} · {formatBytes(item.fileSize)}
+                    {fittingStep === 0 && (
+                      <div className="space-y-4">
+                        <div className="panel p-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-hud text-[9px] text-bone/50">
+                              Choose your model
+                            </p>
+                            <button
+                              className="font-hud inline-flex items-center gap-1 text-[8px] text-gold"
+                              onClick={() => setActivePage("models")}
+                              type="button"
+                            >
+                              Casting
+                              <ArrowUpRight size={10} />
+                            </button>
+                          </div>
+                          <div className="mt-3">{renderModelChips()}</div>
+                        </div>
+                        <div className="panel p-4">
+                          <p className="font-hud text-[9px] text-bone/50">
+                            Model details — optional
                           </p>
+                          <div className="mt-3">{renderModelDetails()}</div>
                         </div>
                         <button
-                          aria-label={`Remove ${item.category.toLowerCase()} from outfit`}
-                          className="btn-ghost grid h-8 w-8 flex-none place-items-center rounded-lg text-bone/60"
-                          onClick={() => clearOutfitCategory(item.category as ClothingCategory)}
+                          className="btn-bone w-full rounded-2xl px-4 py-3.5 text-sm font-bold"
+                          onClick={() => setFittingStep(1)}
                           type="button"
                         >
-                          <Trash2 size={13} />
+                          Continue — add garments
                         </button>
-                      </motion.div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="well mt-4 border-dashed p-4 text-sm font-medium text-bone/45">
-                    Upload clothing references by category to build today&apos;s outfit.
-                  </p>
-                )}
+                      </div>
+                    )}
+                    {fittingStep === 1 && (
+                      <div className="space-y-4">
+                        {renderWardrobeDrawer()}
+                        <button
+                          className="btn-bone w-full rounded-2xl px-4 py-3.5 text-sm font-bold"
+                          onClick={() => setFittingStep(2)}
+                          type="button"
+                        >
+                          Continue — style notes
+                        </button>
+                      </div>
+                    )}
+                    {fittingStep === 2 && (
+                      <div className="space-y-4">
+                        <div className="panel p-4">
+                          <p className="font-hud text-[9px] text-bone/50">Style notes</p>
+                          <div className="mt-3">{renderStyleNotes()}</div>
+                        </div>
+                        <div className="panel p-4">
+                          <p className="font-hud text-[9px] text-bone/50">References</p>
+                          <p className="mt-1 text-[11px] font-medium text-bone/40">
+                            FASHN uses up to 2 garment images directly.
+                          </p>
+                          <div className="mt-3">{renderDirectRefs()}</div>
+                        </div>
+                        <button
+                          className="btn-gold glow-gold w-full rounded-2xl px-4 py-3.5 text-sm font-bold"
+                          onClick={() => setFittingStep(3)}
+                          type="button"
+                        >
+                          Continue — the fitting room
+                        </button>
+                      </div>
+                    )}
+                    {fittingStep === 3 && renderFittingCanvas()}
+                  </motion.div>
+                </AnimatePresence>
               </div>
-            </aside>
+            </div>
           </section>
         )}
 
         {activePage === "ghost" && (
-          <section className="flex-1 space-y-5">
-            <div className="panel relative overflow-hidden p-6 sm:p-8">
-              <div
-                className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-bone/[0.05] blur-3xl"
-                aria-hidden
-              />
-              <div className="relative flex flex-wrap items-start justify-between gap-5">
-                <div>
-                  <p className="font-hud text-[10px] text-volt">
-                    Studio 03 — AI Ghost Mannequin
-                  </p>
-                  <h1 className="font-display mt-3 text-[42px] italic leading-[0.94] tracking-tight text-bone sm:text-6xl">
-                    The invisible
-                    <br />
-                    model.
-                  </h1>
-                  <p className="mt-4 max-w-2xl text-sm font-medium leading-6 text-bone/55">
-                    Turn clothing photos into clean, product-focused ecommerce images — no
-                    visible model, just the garment with natural shape and a studio
-                    background.
-                  </p>
-                </div>
-                <span className="font-hud rounded-full border border-warn/40 bg-warn/10 px-4 py-2 text-[10px] text-warn">
-                  Beta · Generation coming soon
-                </span>
+          <section className="flex-1">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="font-hud text-[9px] text-gold">{MODE_META.ghost.eyebrow}</p>
+                <h1 className="font-display mt-1.5 text-3xl italic leading-none tracking-tight text-bone sm:text-4xl">
+                  {MODE_META.ghost.title}
+                </h1>
               </div>
+              <span className="font-hud rounded-full border border-warn/40 bg-warn/10 px-3 py-1.5 text-[9px] text-warn">
+                Beta · Generation coming soon
+              </span>
             </div>
 
-            <div className="grid gap-5 lg:grid-cols-2">
-              <Reveal index={0}>
-                <div className="panel h-full p-5 sm:p-6">
-                  <p className="font-hud text-[10px] text-volt">Product</p>
-                  <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
-                    Choose the garment
-                  </h2>
-                  {ghostItem ? (
-                    <motion.div
-                      key={ghostItem.id}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.25 }}
-                      className="well mt-4 flex items-center gap-4 p-4"
-                    >
-                      <img
-                        src={ghostItem.imageUrl}
-                        alt={ghostItem.name}
-                        className="h-24 w-24 rounded-xl object-cover"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-bone">{ghostItem.name}</p>
-                        <p className="font-hud mt-0.5 text-[9px] text-bone/40">
-                          {ghostItem.category}
-                        </p>
-                      </div>
-                      <button
-                        className="btn-ghost rounded-xl px-3 py-2 text-xs font-bold text-bone/70"
-                        onClick={() => setGhostItem(null)}
-                        type="button"
-                      >
-                        Remove
-                      </button>
-                    </motion.div>
-                  ) : (
-                    <div className="well mt-4 grid place-items-center border-dashed p-6 text-center">
-                      <Camera className="text-bone/25" size={22} />
-                      <p className="mt-2 text-sm font-medium text-bone/45">
-                        Select a clothing item from your closet below, or upload a new one.
-                      </p>
-                    </div>
-                  )}
-                  <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)_310px] xl:grid-cols-[320px_minmax(0,1fr)_344px]">
+              <div className="order-2 space-y-4 lg:order-none">
+                <div className="panel p-4 sm:p-5">
+                  <p className="font-hud text-[9px] text-bone/50">Add the garment</p>
+                  <div className="mt-3 space-y-2">
                     <select
                       aria-label="Upload category"
-                      className="field px-3 py-2.5 text-sm font-semibold"
+                      className="field w-full px-3 py-2.5 text-sm font-semibold"
                       onChange={(event) =>
                         setSelectedCategory(event.target.value as ClothingCategory)
                       }
@@ -5905,7 +5937,7 @@ export default function Home() {
                         <option key={category}>{category}</option>
                       ))}
                     </select>
-                    <label className="btn-bone flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold">
+                    <label className="btn-bone flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold">
                       <UploadCloud size={15} />
                       Upload product photo
                       <input
@@ -5928,95 +5960,121 @@ export default function Home() {
                     </label>
                   </div>
                 </div>
-              </Reveal>
+                {renderClosetMini({
+                  framed: true,
+                  onSelect: (item) =>
+                    setGhostItem((current) => (current?.id === item.id ? null : item)),
+                })}
+              </div>
 
-              <Reveal index={1}>
-                <div className="panel h-full p-5 sm:p-6">
-                  <p className="font-hud text-[10px] text-volt">Output style</p>
-                  <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
-                    Pick the shot type
-                  </h2>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {["Ghost mannequin", "Flat lay", "Clean ecommerce", "Studio white"].map(
-                      (style) => (
-                        <button
-                          key={style}
-                          className={`rounded-full px-4 py-2.5 text-sm font-bold transition active:translate-y-px ${
-                            ghostStyle === style
-                              ? "bg-bone text-ink shadow-lg shadow-black/30"
-                              : "btn-ghost text-bone/70"
-                          }`}
-                          onClick={() => setGhostStyle(style)}
-                          type="button"
-                        >
-                          {style}
-                        </button>
-                      )
-                    )}
-                  </div>
+              <div className="canvas-frame order-1 overflow-hidden lg:order-none">
+                <div className="relative mx-auto aspect-[3/4] w-full max-w-[520px]">
+                  <div className="canvas-floor" aria-hidden />
+                  {ghostItem ? (
+                    <motion.div
+                      key={ghostItem.id}
+                      className="absolute inset-0 grid place-items-center p-8"
+                      initial={{ opacity: 0, scale: 0.97 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ duration: 0.35 }}
+                    >
+                      <img
+                        src={ghostItem.imageUrl}
+                        alt={ghostItem.name}
+                        className="max-h-full max-w-full rounded-xl object-contain drop-shadow-[0_30px_40px_rgba(0,0,0,0.5)]"
+                      />
+                      <button
+                        className="btn-ghost absolute right-3 top-3 rounded-full px-3 py-1.5 text-xs font-bold text-bone/70"
+                        onClick={() => setGhostItem(null)}
+                        type="button"
+                      >
+                        Remove
+                      </button>
+                    </motion.div>
+                  ) : (
+                    <PremiumEmptyState
+                      className="h-full"
+                      icon={<Camera size={22} />}
+                      eyebrow="Ghost Mannequin"
+                      title="The garment takes the stage."
+                      sub="Pick a piece from your closet or upload a product photo — it appears here, ready for invisible-mannequin framing."
+                    />
+                  )}
+                </div>
+                <div className="border-t border-[var(--line)] p-4 sm:px-6">
                   <button
-                    className="mt-5 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl border border-[var(--line)] bg-ink-4 px-5 py-4 text-sm font-bold text-bone/40"
+                    className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl border border-[var(--line)] bg-ink-4 px-5 py-4 text-sm font-bold text-bone/40"
                     disabled
                     type="button"
                   >
-                    <WandSparkles size={17} />
-                    Generate Ghost Mannequin
+                    <WandSparkles size={16} />
+                    Generate ghost shot — coming soon
                   </button>
-                  <p className="mt-2 text-center text-xs font-medium text-bone/40">
-                    Ghost mannequin generation is coming soon — your product picks and styles
-                    are ready for it. Nothing is generated yet from this studio.
+                  <p className="font-hud mt-2 text-center text-[8px] text-bone/35">
+                    Nothing is generated from this studio yet — your picks are saved for launch
                   </p>
                 </div>
-              </Reveal>
-            </div>
+              </div>
 
-            {renderClosetStrip({
-              onSelect: (item) =>
-                setGhostItem((current) => (current?.id === item.id ? null : item)),
-            })}
+              <div className="panel order-3 h-fit p-4 sm:p-5 lg:order-none">
+                <p className="font-hud text-[9px] text-bone/50">Shot style</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {["Ghost mannequin", "Flat lay", "Clean ecommerce", "Studio white"].map(
+                    (style) => (
+                      <button
+                        key={style}
+                        className={`rounded-full px-3.5 py-2 text-xs font-bold transition active:translate-y-px ${
+                          ghostStyle === style
+                            ? "bg-bone text-ink shadow-md shadow-black/30"
+                            : "btn-ghost text-bone/70"
+                        }`}
+                        onClick={() => setGhostStyle(style)}
+                        type="button"
+                      >
+                        {style}
+                      </button>
+                    )
+                  )}
+                </div>
+                <p className="mt-3 text-[11px] font-medium leading-4 text-bone/40">
+                  Your product picks and shot style are kept ready for when generation opens.
+                </p>
+              </div>
+            </div>
           </section>
         )}
 
         {activePage === "models" && (
           <section className="flex-1 space-y-5">
-            <div className="panel relative overflow-hidden p-6 sm:p-8">
-              <div
-                className="pointer-events-none absolute -right-28 -top-28 h-80 w-80 rounded-full bg-volt/[0.07] blur-3xl"
-                aria-hidden
-              />
-              <div className="relative flex flex-wrap items-start justify-between gap-5">
-                <div className="min-w-0">
-                  <p className="font-hud text-[10px] text-volt">
-                    Studio 04 — AI Model Creation
-                  </p>
-                  <h1 className="font-display mt-3 text-[42px] italic leading-[0.94] tracking-tight text-bone sm:text-6xl">
-                    Cast your
-                    <br />
-                    AI model.
-                  </h1>
-                  <p className="mt-4 max-w-2xl text-sm font-medium leading-6 text-bone/55">
-                    Build reusable model identities for your try-ons and product shots —
-                    or start from a default model. Your saved models sync to your account
-                    and override profile defaults when selected.
-                  </p>
-                </div>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-hud text-[9px] text-gold">{MODE_META.models.eyebrow}</p>
+                <h1 className="font-display mt-1.5 text-3xl italic leading-none tracking-tight text-bone sm:text-4xl">
+                  {MODE_META.models.title}
+                </h1>
+                <p className="mt-2 max-w-xl text-sm font-medium leading-6 text-bone/50">
+                  Reusable model identities for fittings and product shots — saved models
+                  sync to your account and override profile defaults when selected.
+                </p>
+              </div>
+              <div className="flex flex-col items-start gap-2 sm:items-end">
                 <button
-                  className="btn-volt button-sheen inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-bold"
+                  className="btn-gold button-sheen inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold"
                   onClick={() => setModelDraft(blankModelDraft())}
                   type="button"
                 >
-                  <Plus size={15} />
+                  <Plus size={14} />
                   New AI model
                 </button>
+                <p className="font-hud inline-flex max-w-[280px] items-center gap-2 truncate rounded-full border border-[var(--line)] bg-ink-3 px-3 py-1.5 text-[8px] text-bone/55">
+                  <span className="text-lav">Inspiration</span>
+                  <FitRotator
+                    id={fitRotationIndex}
+                    text={defaultFitRotation[fitRotationIndex]}
+                    className="normal-case tracking-normal"
+                  />
+                </p>
               </div>
-              <p className="font-hud relative mt-5 inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-ink-3 px-4 py-2 text-[10px] text-bone/60">
-                <span className="text-volt">Fit inspiration</span>
-                <FitRotator
-                  id={fitRotationIndex}
-                  text={defaultFitRotation[fitRotationIndex]}
-                  className="normal-case tracking-normal"
-                />
-              </p>
             </div>
 
             <AnimatePresence initial={false}>
@@ -6027,7 +6085,7 @@ export default function Home() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.24 }}
-                  className="panel border-volt/40 p-5 sm:p-6"
+                  className="panel border-gold/40 p-5 sm:p-6"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="font-display text-2xl italic tracking-tight text-bone">
@@ -6122,7 +6180,7 @@ export default function Home() {
                     </p>
                   )}
                   <button
-                    className="btn-volt button-sheen mt-4 w-full rounded-2xl px-5 py-4 text-sm font-bold"
+                    className="btn-gold button-sheen mt-4 w-full rounded-2xl px-5 py-4 text-sm font-bold"
                     onClick={saveModelDraft}
                     type="button"
                   >
@@ -6254,20 +6312,20 @@ export default function Home() {
             <div className="panel p-4 sm:p-5">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 px-1">
                 <div>
-                  <p className="font-hud text-[10px] text-volt">
-                    Studio 05 — 3D Model Studio
+                  <p className="font-hud text-[10px] text-gold">
+                    {MODE_META.studio3d.eyebrow}
                   </p>
                   <h1 className="font-display mt-2 text-3xl italic leading-[1] tracking-tight text-bone sm:text-4xl">
                     Your looks, in three dimensions.
                   </h1>
                 </div>
                 <button
-                  className="btn-volt button-sheen rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-50"
+                  className="btn-gold button-sheen rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-50"
                   disabled={isGenerating3D || !renderableLooks[0]}
                   onClick={() => void generate3DModel(renderableLooks[0])}
                   type="button"
                 >
-                  Generate from latest 2D look
+                  Render latest fitting
                 </button>
               </div>
               <div className="relative h-[calc(100vh-300px)] min-h-[460px] overflow-hidden rounded-2xl border border-[var(--line)] bg-black max-lg:h-[520px] max-md:h-[440px] max-md:min-h-0">
@@ -6280,7 +6338,7 @@ export default function Home() {
                   <div className="relative grid h-full place-items-center px-6 text-center">
                     <div className="absolute inset-0 studio-grid opacity-50" aria-hidden />
                     <div className="relative max-w-sm">
-                      <Box className="mx-auto text-volt" size={34} />
+                      <Box className="mx-auto text-gold" size={34} />
                       <h2 className="font-display mt-4 text-2xl italic text-bone">
                         Select a completed 3D model to view it here.
                       </h2>
@@ -6375,7 +6433,7 @@ export default function Home() {
                         />
                         <div className="scanline" />
                         <div className="absolute inset-x-0 bottom-0 p-3 text-center">
-                          <p className="font-hud text-[9px] text-volt">
+                          <p className="font-hud text-[9px] text-gold">
                             Rendering 3D form…
                           </p>
                         </div>
@@ -6422,7 +6480,7 @@ export default function Home() {
                       type="button"
                     >
                       <Eye size={14} />
-                      View 2D Model
+                      View fitting
                     </button>
                   )}
                   {/* Durable storage status — completed models are copied to
@@ -6430,7 +6488,7 @@ export default function Home() {
                   {selected3DJob.status === "completed" && (
                     <div className="mt-3 text-xs font-semibold">
                       {selected3DJob.durableModelStatus === "stored" ? (
-                        <p className="text-volt">✓ Saved permanently to cloud storage.</p>
+                        <p className="text-gold">✓ Saved permanently to cloud storage.</p>
                       ) : selected3DJob.durableModelStatus === "copying" ? (
                         <p className="text-bone/50">Saving a permanent copy…</p>
                       ) : selected3DJob.durableModelStatus === "failed" ? (
@@ -6466,9 +6524,9 @@ export default function Home() {
             <div className="panel p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-hud text-[10px] text-volt">Queue</p>
+                  <p className="font-hud text-[10px] text-lav">Queue</p>
                   <h2 className="font-display mt-1.5 text-2xl italic tracking-tight text-bone">
-                    3D generation jobs
+                    Rendered forms
                   </h2>
                 </div>
                 {threeDJobs.length > 0 && (
@@ -6478,8 +6536,8 @@ export default function Home() {
                 )}
               </div>
               {isGenerating3D && (
-                <div className="relative mt-3 overflow-hidden rounded-2xl border border-volt/30 bg-volt/[0.07] p-3 text-sm font-semibold text-volt">
-                  <span className="pulse-dot mr-2 inline-block h-1.5 w-1.5 rounded-full bg-volt align-middle" />
+                <div className="relative mt-3 overflow-hidden rounded-2xl border border-gold/30 bg-gold/[0.07] p-3 text-sm font-semibold text-gold">
+                  <span className="pulse-dot mr-2 inline-block h-1.5 w-1.5 rounded-full bg-gold align-middle" />
                   A 3D model is generating. Keep using the app — it appears here when ready.
                 </div>
               )}
@@ -6494,7 +6552,7 @@ export default function Home() {
                       transition={{ duration: 0.32, delay: Math.min(jobIndex * 0.05, 0.3) }}
                       className={`flex shrink-0 basis-[300px] snap-start flex-col rounded-2xl border bg-ink-3 p-4 transition sm:basis-[340px] ${
                         selected3DJob?.id === job.id
-                          ? "border-volt ring-1 ring-volt"
+                          ? "border-gold ring-1 ring-gold"
                           : "border-[var(--line)] hover:border-[var(--line-strong)]"
                       }`}
                     >
@@ -6612,7 +6670,7 @@ export default function Home() {
                             type="button"
                           >
                             <Eye size={14} />
-                            View 2D Model
+                            View fitting
                           </button>
                         )}
                         <p className="font-hud mt-3 text-[9px] text-bone/30">
@@ -6634,7 +6692,7 @@ export default function Home() {
                 </>
               ) : (
                 <div className="well mt-4 border-dashed p-6 text-center">
-                  <Box className="mx-auto text-volt" size={24} />
+                  <Box className="mx-auto text-gold" size={24} />
                   <p className="mt-3 text-sm font-bold text-bone">No 3D jobs yet.</p>
                   <p className="mt-1 text-sm font-medium text-bone/50">
                     Generate from a completed 2D look or the current outfit.
@@ -6647,57 +6705,43 @@ export default function Home() {
 
         {activePage === "closet" && (
           <section className="space-y-5">
-            <div className="panel relative overflow-hidden p-6 sm:p-8">
-              <div
-                className="pointer-events-none absolute -right-28 -top-28 h-80 w-80 rounded-full bg-bone/[0.05] blur-3xl"
-                aria-hidden
-              />
-              <div className="relative flex flex-wrap items-end justify-between gap-5">
-                <div className="min-w-0">
-                  <p className="font-hud text-[10px] text-volt">
-                    Library — Virtual Closet
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-hud text-[9px] text-gold">{MODE_META.closet.eyebrow}</p>
+                <h1 className="font-display mt-1.5 text-3xl italic leading-none tracking-tight text-bone sm:text-4xl">
+                  {MODE_META.closet.title}
+                </h1>
+                <p className="mt-2 max-w-xl text-sm font-medium leading-6 text-bone/50">
+                  {isRegistered
+                    ? "Saved to your account and available on every device."
+                    : "Guest pieces are temporary and live on this device only."}
+                </p>
+                {!userIsPaid && (
+                  <p className="font-hud mt-2 text-[9px] text-warn">
+                    Free pieces reset {nextFreeResetTime.toLocaleString()}
                   </p>
-                  <h1 className="font-display mt-3 text-[42px] italic leading-[0.94] tracking-tight text-bone sm:text-6xl">
-                    The wardrobe
-                    <br />
-                    archive.
-                  </h1>
-                  <p className="mt-4 max-w-2xl text-sm font-medium leading-6 text-bone/55">
-                    Uploads are grouped by category. Free closet items are temporary and
-                    expire after the daily reset; Pro keeps items permanently until deleted.
-                  </p>
-                  <p className="mt-2 text-sm font-semibold text-bone/75">
-                    {isRegistered
-                      ? "Your closet is saved to your account and available across devices."
-                      : "Guest uploads are temporary and only available on this device."}
-                  </p>
-                  {!userIsPaid && (
-                    <p className="font-hud mt-2 text-[10px] text-volt">
-                      Temporary mini closet resets {nextFreeResetTime.toLocaleString()}
-                    </p>
-                  )}
+                )}
+              </div>
+              <div className="well min-w-[240px] p-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-hud text-[8px] text-bone/45">Storage</span>
+                  <span className="font-hud text-[9px] text-bone/70">
+                    {formatBytes(usedClosetBytes)} / 300 MB
+                  </span>
                 </div>
-                <div className="well min-w-[260px] p-4">
-                  <div className="flex items-center justify-between text-sm font-bold text-bone">
-                    <span>Storage</span>
-                    <span className="font-hud text-[10px] text-bone/60">
-                      {formatBytes(usedClosetBytes)} / 300 MB
-                    </span>
-                  </div>
-                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-ink-4">
-                    <motion.div
-                      className="h-full rounded-full bg-volt"
-                      initial={{ width: 0 }}
-                      animate={{
-                        width: `${Math.min(100, (usedClosetBytes / closetStorageLimitBytes) * 100)}%`,
-                      }}
-                      transition={{ duration: 0.6, ease: "easeOut" }}
-                    />
-                  </div>
-                  <p className="font-hud mt-2 text-[9px] text-bone/40">
-                    3 MB max per clothing upload
-                  </p>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-4">
+                  <motion.div
+                    className="h-full rounded-full bg-gold"
+                    initial={{ width: 0 }}
+                    animate={{
+                      width: `${Math.min(100, (usedClosetBytes / closetStorageLimitBytes) * 100)}%`,
+                    }}
+                    transition={{ duration: 0.6, ease: "easeOut" }}
+                  />
                 </div>
+                <p className="font-hud mt-1.5 text-[7px] text-bone/35">
+                  3 MB max per garment upload
+                </p>
               </div>
             </div>
 
@@ -6782,14 +6826,17 @@ export default function Home() {
                               {item.category} · {formatBytes(item.fileSize)}
                             </p>
                             <p className="font-hud mt-1 text-[9px] text-bone/40">
-                              Uploaded {new Date(item.createdAt || Date.now()).toLocaleDateString()}
+                              Uploaded{" "}
+                              {item.createdAt
+                                ? new Date(item.createdAt).toLocaleDateString()
+                                : "recently"}
                             </p>
                             {item.temporary ? (
                               <p className="font-hud mt-2 rounded-full border border-warn/35 bg-warn/10 px-2 py-1 text-center text-[9px] text-warn">
                                 Temporary · resets in 24h
                               </p>
                             ) : isRegistered && item.storagePath ? (
-                              <p className="font-hud mt-2 rounded-full border border-volt/35 bg-volt/10 px-2 py-1 text-center text-[9px] text-volt">
+                              <p className="font-hud mt-2 rounded-full border border-gold/35 bg-gold/10 px-2 py-1 text-center text-[9px] text-gold">
                                 Saved to your account
                               </p>
                             ) : isRegistered ? (
@@ -6808,7 +6855,7 @@ export default function Home() {
                               onClick={() => applyClosetItem(item)}
                               type="button"
                             >
-                              Use in 2D Studio
+                              Send to fitting room
                             </button>
                             <button
                               aria-label={`Delete ${item.name}`}
@@ -6826,12 +6873,13 @@ export default function Home() {
                 </div>
               ) : (
                 <div className="well mt-5 border-dashed p-10 text-center">
-                  <Sparkles className="mx-auto text-volt" size={28} />
+                  <Sparkles className="mx-auto text-gold" size={28} />
                   <p className="font-display mt-3 text-xl italic text-bone">
-                    Your closet is empty.
+                    Build your first digital wardrobe.
                   </p>
                   <p className="mx-auto mt-2 max-w-md text-sm font-medium leading-6 text-bone/50">
-                    Upload clothing in the 2D Studio to start building your AI wardrobe.
+                    Add garments from the fitting room wardrobe — every piece you keep
+                    appears here, ready to restyle.
                   </p>
                 </div>
               )}
@@ -6842,9 +6890,9 @@ export default function Home() {
         {activePage === "settings" && (
           <section className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
             <div className="space-y-5">
-              <div className="panel relative overflow-hidden p-6 sm:p-8">
-                <p className="font-hud text-[10px] text-volt">Settings</p>
-                <h1 className="font-display mt-3 text-4xl italic leading-[1] tracking-tight text-bone sm:text-5xl">
+              <div>
+                <p className="font-hud text-[9px] text-gold">{MODE_META.settings.eyebrow}</p>
+                <h1 className="font-display mt-1.5 text-3xl italic leading-none tracking-tight text-bone sm:text-4xl">
                   Account, billing &amp; model preferences.
                 </h1>
               </div>
@@ -6985,7 +7033,7 @@ export default function Home() {
                   </label>
                 </div>
                 <button
-                  className="btn-volt button-sheen mt-5 rounded-2xl px-5 py-3 text-sm font-bold"
+                  className="btn-gold button-sheen mt-5 rounded-2xl px-5 py-3 text-sm font-bold"
                   onClick={() => void saveProfile()}
                   type="button"
                 >
@@ -7010,8 +7058,8 @@ export default function Home() {
                       <p className="font-hud text-[9px] text-bone/45">Weekly</p>
                       <p className="mt-1 text-lg font-bold text-bone">$4.99/week</p>
                     </div>
-                    <div className="rounded-xl border border-volt/40 bg-ink-3 p-3">
-                      <p className="font-hud text-[9px] text-volt">Monthly</p>
+                    <div className="rounded-xl border border-gold/40 bg-ink-3 p-3">
+                      <p className="font-hud text-[9px] text-gold">Monthly</p>
                       <p className="mt-1 text-lg font-bold text-bone">$17.99/month</p>
                     </div>
                   </div>
@@ -7076,6 +7124,19 @@ export default function Home() {
         </AnimatedPage>
         </AnimatePresence>
         </div>
+        </div>
+
+        {/* Mobile mode dock — floating bottom switcher with safe-area padding */}
+        <ModeRail
+          variant="mobile"
+          modes={STUDIO_MODES}
+          active={activePage}
+          onSelect={(id) => {
+            setActivePage(id);
+            if (id === "studio3d") setUnread3DCount(0);
+          }}
+          badges={{ studio3d: unread3DCount }}
+        />
       </div>
     </main>
   );

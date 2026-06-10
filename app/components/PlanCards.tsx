@@ -27,7 +27,7 @@ export function UsageMeter({ used, limit, unit }: UsageRow) {
     <div className="w-full">
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink-4">
         <div
-          className={`h-full rounded-full transition-all ${full ? "bg-bone/40" : "bg-volt"}`}
+          className={`h-full rounded-full transition-all ${full ? "bg-bone/40" : "bg-gold"}`}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -77,7 +77,7 @@ export function PlanUsageCard({
         <span
           className={`font-hud rounded-full border px-2.5 py-1 text-[10px] ${
             isPro
-              ? "border-volt/40 bg-volt/15 text-volt"
+              ? "border-gold/40 bg-gold/15 text-gold"
               : "border-[var(--line)] bg-ink-4 text-bone/60"
           }`}
         >
@@ -91,7 +91,7 @@ export function PlanUsageCard({
         </p>
       )}
       {supportLine && (
-        <p className="mt-1 text-sm font-semibold text-volt/90">{supportLine}</p>
+        <p className="mt-1 text-sm font-semibold text-gold/90">{supportLine}</p>
       )}
 
       {rows && rows.length > 0 && (
@@ -110,7 +110,7 @@ export function PlanUsageCard({
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink-4">
                   <div
                     className={`h-full rounded-full transition-all ${
-                      clampPct(row.used, row.limit) >= 100 ? "bg-bone/40" : "bg-volt"
+                      clampPct(row.used, row.limit) >= 100 ? "bg-bone/40" : "bg-gold"
                     }`}
                     style={{ width: `${clampPct(row.used, row.limit)}%` }}
                   />
@@ -139,7 +139,7 @@ export function PlanUsageCard({
         <button
           type="button"
           onClick={onUpgrade}
-          className="btn-volt button-sheen mt-4 w-full rounded-xl px-4 py-3 text-sm font-bold"
+          className="btn-gold button-sheen mt-4 w-full rounded-xl px-4 py-3 text-sm font-bold"
         >
           {ctaLabel}
         </button>

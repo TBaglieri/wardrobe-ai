@@ -96,7 +96,7 @@ export function ImagePreviewModal({
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--line)] px-4 py-3 sm:px-5">
           <div className="min-w-0">
-            <p className="font-hud text-[10px] text-volt">{eyebrow}</p>
+            <p className="font-hud text-[10px] text-gold">{eyebrow}</p>
             <p className="font-display mt-0.5 truncate text-lg italic tracking-tight text-bone">
               {title}
             </p>
@@ -156,7 +156,7 @@ export function ImagePreviewModal({
           )}
           {onGenerate3D && (
             <button
-              className="btn-volt inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-60"
+              className="btn-gold inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-60"
               disabled={generate3DBusy}
               onClick={onGenerate3D}
               type="button"

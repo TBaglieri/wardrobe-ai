@@ -220,10 +220,10 @@ export function StatusChip({
     status === "queued" || status === "generating" || status === "texturing";
   const tone =
     status === "completed"
-      ? "border-volt/40 bg-volt/15 text-volt"
+      ? "border-gold/40 bg-gold/15 text-gold"
       : status === "failed"
         ? "border-danger/40 bg-danger/10 text-danger"
-        : "border-[var(--line)] bg-ink-4 text-bone/80";
+        : "border-lav/40 bg-lav/10 text-lav";
 
   return (
     <span
@@ -232,10 +232,10 @@ export function StatusChip({
       <span
         className={`h-1.5 w-1.5 rounded-full ${
           status === "completed"
-            ? "bg-volt"
+            ? "bg-gold"
             : status === "failed"
               ? "bg-danger"
-              : "pulse-dot bg-bone/70"
+              : "pulse-dot bg-lav"
         }`}
       />
       {labelMap[status]}
@@ -246,7 +246,7 @@ export function StatusChip({
 
 /**
  * Fashion-studio loading panel for generation states — shimmer stage with a
- * volt scanline and a HUD readout. Replaces plain "loading…" text.
+ * gold scanline and a HUD readout. Replaces plain "loading…" text.
  */
 export function GeneratingPanel({
   eyebrow,
@@ -265,7 +265,7 @@ export function GeneratingPanel({
         <div className="scanline" />
         <div className="absolute inset-0 grid place-items-center px-6 text-center">
           <div>
-            <p className="font-hud text-[10px] text-volt">{eyebrow}</p>
+            <p className="font-hud text-[10px] text-lav">{eyebrow}</p>
             <p className="font-display mt-2 text-xl italic text-bone">{title}</p>
           </div>
         </div>

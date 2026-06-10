@@ -1,18 +1,18 @@
 @import "tailwindcss";
 
 /* ============================================================================
-   WARDROBE AI — "THE DARK ATELIER"
-   A cinematic editorial fashion studio: ink-black environment, bone/ivory
-   typography, one volt-lime accent, film grain, spotlight light. Modals open
-   as ivory "lookbook paper" over the dark studio.
+   WARDROBE AI — "MIDNIGHT ATELIER"
+   A cinematic virtual dressing room: deep-charcoal environment, warm ivory
+   type, champagne + cool-lavender accents, glassy layered panels, soft glows.
+   Modals open as ivory "lookbook paper" over the dark atelier.
    ========================================================================== */
 
 :root {
-  /* Studio environment */
-  --ink: #0b0b0e; /* page background — near-black, cool cast */
-  --ink-2: #121118; /* raised panel */
-  --ink-3: #19171f; /* higher panel / hover */
-  --ink-4: #211e29; /* highest (chips, inputs on panels) */
+  /* Atelier environment */
+  --ink: #0c0c10; /* page background — deep charcoal, cool cast */
+  --ink-2: #131218; /* raised panel */
+  --ink-3: #1a1820; /* higher panel / hover */
+  --ink-4: #232029; /* highest (chips, inputs on panels) */
 
   /* Editorial paper (light modal surfaces) */
   --paper: #f1ede2;
@@ -24,12 +24,14 @@
   --bone-40: rgba(242, 238, 227, 0.4);
 
   /* Hairlines */
-  --line: rgba(242, 238, 227, 0.12);
-  --line-strong: rgba(242, 238, 227, 0.24);
+  --line: rgba(242, 238, 227, 0.11);
+  --line-strong: rgba(242, 238, 227, 0.22);
 
-  /* The single sharp accent */
-  --volt: #c8fa3d;
-  --volt-dim: rgba(200, 250, 61, 0.14);
+  /* Accents: warm champagne (primary) + cool lavender (process/AI) */
+  --gold: #e3c890;
+  --gold-dim: rgba(227, 200, 144, 0.14);
+  --lav: #aaa4d9;
+  --lav-dim: rgba(170, 164, 217, 0.14);
 
   /* Status */
   --danger: #ff6457;
@@ -49,7 +51,8 @@
   --color-paper: var(--paper);
   --color-paper-2: var(--paper-2);
   --color-bone: var(--bone);
-  --color-volt: var(--volt);
+  --color-gold: var(--gold);
+  --color-lav: var(--lav);
   --color-danger: var(--danger);
   --color-warn: var(--warn);
   --font-sans: var(--font-body, "Schibsted Grotesk"), "Helvetica Neue", Arial,
@@ -96,7 +99,7 @@ model-viewer {
 }
 
 ::selection {
-  background: var(--volt);
+  background: var(--gold);
   color: var(--ink);
 }
 
@@ -109,9 +112,9 @@ textarea {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Visible keyboard focus everywhere — volt hairline ring on the dark studio. */
+/* Visible keyboard focus everywhere — gold hairline ring on the dark studio. */
 :focus-visible {
-  outline: 2px solid var(--volt);
+  outline: 2px solid var(--gold);
   outline-offset: 2px;
   border-radius: 2px;
 }
@@ -158,7 +161,7 @@ textarea {
   background-size: 160px 160px;
 }
 
-/* Cinematic studio backdrop: key light upper-left, volt rim low-right, vignette. */
+/* Cinematic studio backdrop: key light upper-left, gold rim low-right, vignette. */
 .atelier-stagelight {
   position: fixed;
   inset: 0;
@@ -167,12 +170,12 @@ textarea {
   background:
     radial-gradient(
       1100px 700px at 18% -10%,
-      rgba(242, 238, 227, 0.07),
+      rgba(227, 200, 144, 0.06),
       transparent 60%
     ),
     radial-gradient(
       900px 600px at 88% 112%,
-      rgba(200, 250, 61, 0.05),
+      rgba(170, 164, 217, 0.07),
       transparent 55%
     ),
     radial-gradient(
@@ -235,23 +238,23 @@ textarea {
    Buttons
    -------------------------------------------------------------------------- */
 
-/* Primary studio action — volt block, ink text. */
-.btn-volt {
-  background: var(--volt);
+/* Primary studio action — gold block, ink text. */
+.btn-gold {
+  background: var(--gold);
   color: var(--ink);
-  border: 1px solid var(--volt);
+  border: 1px solid var(--gold);
   transition:
     transform 150ms ease,
     box-shadow 150ms ease,
     filter 150ms ease;
-  box-shadow: 0 10px 34px rgba(200, 250, 61, 0.16);
+  box-shadow: 0 10px 34px rgba(227, 200, 144, 0.18);
 }
-.btn-volt:hover {
+.btn-gold:hover {
   filter: brightness(1.06);
 }
-.btn-volt:not(:disabled):active {
+.btn-gold:not(:disabled):active {
   transform: translateY(2px) scale(0.99);
-  box-shadow: 0 4px 14px rgba(200, 250, 61, 0.12);
+  box-shadow: 0 4px 14px rgba(227, 200, 144, 0.12);
 }
 
 /* Secondary — bone hairline ghost. */
@@ -349,7 +352,7 @@ textarea {
 }
 .field:focus {
   outline: none;
-  border-color: var(--volt);
+  border-color: var(--gold);
   background: rgba(11, 11, 14, 0.85);
 }
 select.field {
@@ -459,9 +462,9 @@ select.field-paper {
   background: linear-gradient(
     180deg,
     transparent 0%,
-    rgba(200, 250, 61, 0.12) 46%,
-    rgba(200, 250, 61, 0.4) 50%,
-    rgba(200, 250, 61, 0.12) 54%,
+    rgba(170, 164, 217, 0.14) 46%,
+    rgba(170, 164, 217, 0.45) 50%,
+    rgba(170, 164, 217, 0.14) 54%,
     transparent 100%
   );
   mix-blend-mode: screen;
@@ -529,7 +532,7 @@ select.field-paper {
 .sketchfab-stage {
   background:
     var(--model-thumbnail),
-    radial-gradient(circle at 50% 22%, rgba(200, 250, 61, 0.14), transparent 30%),
+    radial-gradient(circle at 50% 22%, rgba(170, 164, 217, 0.12), transparent 30%),
     radial-gradient(circle at 50% 78%, rgba(242, 238, 227, 0.07), transparent 26%),
     transparent;
   background-position: center, center, center, center;
@@ -599,8 +602,102 @@ select.field-paper {
 
 /* Drag-over highlight for upload wells. */
 .dropzone-active {
-  border-color: var(--volt) !important;
-  background: var(--volt-dim) !important;
+  border-color: var(--gold) !important;
+  background: var(--gold-dim) !important;
+}
+
+/* ----------------------------------------------------------------------------
+   Midnight Atelier layout surfaces — fitting room canvas, mode rail, glows
+   -------------------------------------------------------------------------- */
+
+/* The dominant center stage: layered glass frame with inner depth + soft
+   champagne/lavender ambience. The model preview is the star of the page. */
+.canvas-frame {
+  position: relative;
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(170, 164, 217, 0.06), transparent 55%),
+    radial-gradient(110% 90% at 50% 110%, rgba(227, 200, 144, 0.05), transparent 55%),
+    linear-gradient(180deg, rgba(242, 238, 227, 0.04), transparent 40%),
+    var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 1.5rem;
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(242, 238, 227, 0.08);
+}
+
+/* Floor line inside the canvas — grounds the model like a runway plinth. */
+.canvas-floor {
+  position: absolute;
+  inset-inline: 12%;
+  bottom: 9%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong), transparent);
+  pointer-events: none;
+}
+.canvas-floor::after {
+  content: "";
+  position: absolute;
+  inset-inline: 18%;
+  top: 2px;
+  height: 38px;
+  background: radial-gradient(60% 100% at 50% 0%, rgba(227, 200, 144, 0.09), transparent 70%);
+  pointer-events: none;
+}
+
+/* Floating glass rail (desktop mode switcher + mobile bottom dock). */
+.rail-glass {
+  background: rgba(17, 16, 22, 0.82);
+  border: 1px solid var(--line);
+}
+@supports (backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px)) {
+  .rail-glass {
+    background: rgba(17, 16, 22, 0.62);
+    -webkit-backdrop-filter: blur(20px) saturate(1.4);
+    backdrop-filter: blur(20px) saturate(1.4);
+  }
+}
+
+/* Soft accent glows for floating elements. */
+.glow-gold {
+  box-shadow: 0 0 44px rgba(227, 200, 144, 0.14);
+}
+.glow-lav {
+  box-shadow: 0 0 44px rgba(170, 164, 217, 0.14);
+}
+
+/* Lavender secondary button — AI/process actions. */
+.btn-lav {
+  background: var(--lav-dim);
+  color: var(--lav);
+  border: 1px solid rgba(170, 164, 217, 0.4);
+  transition:
+    transform 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+.btn-lav:hover {
+  background: rgba(170, 164, 217, 0.22);
+}
+.btn-lav:not(:disabled):active {
+  transform: translateY(2px) scale(0.99);
+}
+
+/* Wardrobe rail hanger slot — dashed garment bays in the left drawer. */
+.hanger-slot {
+  background:
+    linear-gradient(180deg, rgba(242, 238, 227, 0.02), transparent),
+    rgba(11, 11, 14, 0.45);
+  border: 1px dashed rgba(242, 238, 227, 0.16);
+  border-radius: 0.875rem;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.hanger-slot:hover {
+  border-color: rgba(227, 200, 144, 0.45);
+}
+.hanger-slot.filled {
+  border-style: solid;
+  border-color: var(--line);
 }
 
 } /* end @layer components */
