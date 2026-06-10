@@ -181,7 +181,10 @@ export function StepBar({
 }) {
   const reduced = useReducedMotion();
   return (
-    <div className="rail-glass grid grid-cols-4 gap-1 rounded-2xl p-1">
+    <div
+      className="rail-glass grid gap-1 rounded-2xl p-1"
+      style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}
+    >
       {steps.map((step, index) => {
         const isActive = index === active;
         return (

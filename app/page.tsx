@@ -119,6 +119,15 @@ import {
   safeSetJobs,
 } from "@/lib/job-storage";
 import { buildSharePath, type ShareKind } from "@/lib/share-link";
+import {
+  buildGhostPrompt,
+  GHOST_ADVANCED_OPTIONS,
+  GHOST_DEFAULT_ADVANCED,
+  GHOST_GARMENT_TYPES,
+  GHOST_NEGATIVE_PROMPT,
+  GHOST_OUTPUT_STYLES,
+  GHOST_SOURCE_KINDS,
+} from "@/lib/ghost-prompt";
 import { PlanUsageCard } from "@/app/components/PlanCards";
 import ModelViewer3D, { type ModelViewerStatus } from "@/app/components/ModelViewer3D";
 
@@ -223,69 +232,144 @@ const defaultModelPreferences: ModelPreferences = {
 type AIModelPreset = {
   id: string;
   name: string;
+  /** Short style category shown on the card (e.g. "Streetwear / urban"). */
   tag: string;
   builtIn?: boolean;
   createdAt?: string;
-  /** Card accent (CSS gradient classes) — presets are styled cards, not photos. */
+  /** Card accent (CSS gradient classes) — used when no preview image exists. */
   accent: string;
+  /** Placeholder art variant so each default card reads visually distinct. */
+  motif?: "grid" | "diag" | "beam" | "dots" | "arc";
+  /** One-line casting description. */
+  description?: string;
+  /** Generated/real preview portrait — swaps in over the placeholder art. */
+  previewImageUrl?: string;
+  /** Rotating outfit previews (tap the card to cycle). Style-matched per model. */
+  outfits?: string[];
   details: ModelPreferences & { gender?: Profile["gender"] };
 };
 
 const defaultAIModels: AIModelPreset[] = [
   {
-    id: "default-editorial",
-    name: "Imani",
-    tag: "Classic editorial",
+    id: "default-classic",
+    name: "The Classic",
+    tag: "Classic · Minimal · Refined",
+    description:
+      "Clean studio presence and timeless tailoring — ideal for basic try-ons and ecommerce looks.",
     builtIn: true,
-    accent: "from-zinc-900 via-zinc-700 to-emerald-900",
-    details: {
-      ...defaultModelPreferences,
-      gender: "Woman",
-      age: "26",
-      bodyType: "tall, elegant",
-      hairColor: "black",
-      hairStyle: "sleek bun",
-      styleAesthetic: "high-fashion editorial, studio lighting",
-    },
-  },
-  {
-    id: "default-streetwear",
-    name: "Theo",
-    tag: "Streetwear",
-    builtIn: true,
-    accent: "from-emerald-950 via-emerald-800 to-lime-600",
-    details: {
-      ...defaultModelPreferences,
-      gender: "Man",
-      age: "24",
-      bodyType: "athletic",
-      hairColor: "dark brown",
-      hairStyle: "short curls",
-      styleAesthetic: "urban streetwear, candid city backdrop",
-    },
-  },
-  {
-    id: "default-minimal",
-    name: "Sage",
-    tag: "Minimal ecommerce",
-    builtIn: true,
-    accent: "from-stone-400 via-stone-300 to-stone-200",
+    accent: "from-stone-900 via-stone-600 to-stone-300",
+    motif: "grid",
+    outfits: [
+      "Elegant wool coat · white tee · tailored pants",
+      "Camel overcoat · fine knit · pleated trousers",
+      "Navy blazer · crisp shirt · straight slacks",
+      "Belted trench · turtleneck · cigarette pants",
+      "Charcoal suit · open collar · leather loafers",
+    ],
     details: {
       ...defaultModelPreferences,
       gender: "Woman",
       age: "29",
-      bodyType: "balanced",
-      hairColor: "light brown",
-      hairStyle: "straight, shoulder length",
-      styleAesthetic: "clean minimal ecommerce, soft neutral background",
+      bodyType: "balanced, elegant",
+      hairColor: "dark brown",
+      hairStyle: "low chignon",
+      styleAesthetic: "classic minimal refined studio portrait, timeless tailoring, neutral expression",
+    },
+  },
+  {
+    id: "default-streetwear",
+    name: "Streetwear Muse",
+    tag: "Streetwear · Urban · Gen Z",
+    description:
+      "Relaxed poses and oversized energy — built for casual, trendy and street-led outfits.",
+    builtIn: true,
+    accent: "from-indigo-950 via-violet-800 to-fuchsia-500",
+    motif: "diag",
+    outfits: [
+      "Oversized hoodie · wide cargos · chunky sneakers",
+      "Denim jacket · baggy jeans · retro runners",
+      "Bomber jacket · track pants · classic sneakers",
+      "Graphic tee · carpenter pants · skate shoes",
+      "Puffer vest · stacked denim · high-top sneakers",
+    ],
+    details: {
+      ...defaultModelPreferences,
+      gender: "Woman",
+      age: "23",
+      bodyType: "relaxed, athletic",
+      hairColor: "black",
+      hairStyle: "loose braids",
+      styleAesthetic: "urban streetwear editorial, candid city backdrop, relaxed confident pose",
+    },
+  },
+  {
+    id: "default-runway",
+    name: "Runway Edge",
+    tag: "High-fashion · Editorial",
+    description:
+      "Dramatic lines and fashion-week attitude — for bold, luxury and experimental pieces.",
+    builtIn: true,
+    accent: "from-zinc-950 via-neutral-800 to-rose-900",
+    motif: "beam",
+    outfits: [
+      "Sharp black tailoring · sculpted shoulders · pointed boots",
+      "Long leather coat · slim trousers · sleek heels",
+      "Asymmetric dress · architectural draping",
+      "Structured blazer dress · opera gloves",
+      "Avant-garde layered set · statement silhouette",
+    ],
+    details: {
+      ...defaultModelPreferences,
+      gender: "Woman",
+      age: "26",
+      bodyType: "tall, statuesque",
+      hairColor: "jet black",
+      hairStyle: "slicked back",
+      styleAesthetic: "high-fashion runway editorial, dramatic studio lighting, sharp silhouette",
+    },
+  },
+  {
+    id: "default-everyday",
+    name: "Everyday Fit",
+    tag: "Casual · Lifestyle",
+    description:
+      "Natural light and true-to-life styling — the most realistic preview for daily closet pieces.",
+    builtIn: true,
+    accent: "from-amber-950 via-orange-800 to-amber-400",
+    motif: "dots",
+    outfits: [
+      "Light-wash jeans · basic tee · white sneakers",
+      "Chinos · henley · canvas trainers",
+      "Mom jeans · cardigan · simple flats",
+      "Relaxed denim · flannel shirt · low-tops",
+      "Soft knit · straight jeans · everyday sneakers",
+    ],
+    details: {
+      ...defaultModelPreferences,
+      gender: "Man",
+      age: "31",
+      bodyType: "average, natural",
+      hairColor: "brown",
+      hairStyle: "short, casual",
+      styleAesthetic: "natural daylight lifestyle photo, realistic everyday casual styling",
     },
   },
   {
     id: "default-athletic",
-    name: "Rio",
-    tag: "Athletic lifestyle",
+    name: "Athletic Form",
+    tag: "Activewear · Sport",
+    description:
+      "Defined athletic build in performance light — made for gymwear and active pieces.",
     builtIn: true,
-    accent: "from-sky-900 via-teal-700 to-emerald-500",
+    accent: "from-cyan-950 via-teal-700 to-emerald-400",
+    motif: "arc",
+    outfits: [
+      "Fitted training top · joggers · performance trainers",
+      "Compression tee · running shorts · racing flats",
+      "Zip track jacket · leggings · gym shoes",
+      "Tank top · basketball shorts · high-tops",
+      "Performance hoodie · tapered sweats · trail runners",
+    ],
     details: {
       ...defaultModelPreferences,
       gender: "Man",
@@ -293,29 +377,48 @@ const defaultAIModels: AIModelPreset[] = [
       bodyType: "fit, athletic",
       hairColor: "black",
       hairStyle: "buzz cut",
-      styleAesthetic: "active lifestyle, bright daylight",
-    },
-  },
-  {
-    id: "default-luxury",
-    name: "Vienne",
-    tag: "Luxury fashion",
-    builtIn: true,
-    accent: "from-zinc-950 via-amber-900 to-amber-600",
-    details: {
-      ...defaultModelPreferences,
-      gender: "Woman",
-      age: "31",
-      bodyType: "statuesque",
-      hairColor: "auburn",
-      hairStyle: "soft waves",
-      styleAesthetic: "luxury fashion campaign, warm dramatic lighting",
+      styleAesthetic: "clean activewear campaign, bright performance lighting, athletic stance",
     },
   },
 ];
 
 // Inspirational default fits that rotate across the AI Model Creation page.
 // Pure UI presets — never presented as generated user outputs.
+/** Distinct placeholder art per featured model (until a real preview exists). */
+function motifStyle(motif?: AIModelPreset["motif"]): CSSProperties {
+  switch (motif) {
+    case "grid":
+      return {
+        backgroundImage:
+          "linear-gradient(rgba(242,238,227,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(242,238,227,0.08) 1px, transparent 1px)",
+        backgroundSize: "26px 26px",
+      };
+    case "diag":
+      return {
+        backgroundImage:
+          "repeating-linear-gradient(135deg, rgba(242,238,227,0.08) 0 2px, transparent 2px 18px)",
+      };
+    case "beam":
+      return {
+        backgroundImage:
+          "conic-gradient(from 210deg at 72% -10%, rgba(242,238,227,0.18), transparent 26%)",
+      };
+    case "dots":
+      return {
+        backgroundImage:
+          "radial-gradient(rgba(242,238,227,0.11) 1.5px, transparent 1.5px)",
+        backgroundSize: "20px 20px",
+      };
+    case "arc":
+      return {
+        backgroundImage:
+          "radial-gradient(circle at 50% 125%, transparent 40%, rgba(242,238,227,0.1) 41%, transparent 43%, transparent 50%, rgba(242,238,227,0.08) 51%, transparent 53%)",
+      };
+    default:
+      return {};
+  }
+}
+
 const defaultFitRotation = [
   "Streetwear fit — oversized hoodie, cargo pants, retro sneakers",
   "Luxury casual fit — silk shirt, tailored trousers, loafers",
@@ -491,6 +594,8 @@ type Generated2DLook = {
   // saved outfit can restore it. Empty/undefined = profile defaults.
   modelId?: string;
   modelName?: string;
+  // Ghost Mannequin results: the (hosted) source garment photo for before/after.
+  ghostSourceUrl?: string;
 };
 
 type ThreeDJob = {
@@ -1893,6 +1998,35 @@ export default function Home() {
   // Mobile guided fitting flow (Model -> Garments -> Style -> Fitting). UI only;
   // desktop shows all panes at once and ignores this.
   const [fittingStep, setFittingStep] = useState(0);
+  // Featured model cards: per-card rotating outfit index (tap to cycle).
+  const [modelOutfitIndex, setModelOutfitIndex] = useState<Record<string, number>>({});
+  // Custom model preview generation (OpenAI) status + provider-config notice.
+  const [isGeneratingModel, setIsGeneratingModel] = useState(false);
+  const [modelGenNotice, setModelGenNotice] = useState("");
+  // Ghost Mannequin studio: multi-view source images (front required), source
+  // type, garment type, advanced toggles, generation state and current result.
+  const [ghostImages, setGhostImages] = useState<
+    Partial<Record<"front" | "back" | "collar" | "detail", string>>
+  >({});
+  const [ghostSourceKind, setGhostSourceKind] = useState<string>(GHOST_SOURCE_KINDS[0]);
+  const [ghostGarment, setGhostGarment] = useState<string>(GHOST_GARMENT_TYPES[0]);
+  const [ghostAdvanced, setGhostAdvanced] = useState<Record<string, boolean>>(
+    GHOST_DEFAULT_ADVANCED
+  );
+  const [isGhosting, setIsGhosting] = useState(false);
+  const [ghostNotice, setGhostNotice] = useState("");
+  const [ghostResult, setGhostResult] = useState<{
+    id: string;
+    createdAt: string;
+    sourceImageUrl: string;
+    resultImageUrl: string;
+    prompt: string;
+    garmentType: string;
+    outputStyle: string;
+  } | null>(null);
+  // Before/after comparison position (0..100) + mobile wizard step.
+  const [ghostCompare, setGhostCompare] = useState(50);
+  const [ghostStep, setGhostStep] = useState(0);
   // Up to 2 user-chosen direct FASHN references (item ids). Empty = auto-pick.
   const [directRefOverride, setDirectRefOverride] = useState<string[]>([]);
   const [closetItems, setClosetItems] = useState<OutfitItem[]>([]);
@@ -1914,7 +2048,7 @@ export default function Home() {
   // generation backend for ghost mannequin is not wired yet (UI is live, the
   // generate action is an honest "coming soon").
   const [ghostItem, setGhostItem] = useState<OutfitItem | null>(null);
-  const [ghostStyle, setGhostStyle] = useState("Ghost mannequin");
+  const [ghostStyle, setGhostStyle] = useState<string>(GHOST_OUTPUT_STYLES[0]);
   // Category filter for the compact in-studio closet strips.
   const [closetStripFilter, setClosetStripFilter] = useState<ClosetPageFilter>("All");
   // Premium Saved Outfits: full compositions saved from generated looks.
@@ -4190,7 +4324,7 @@ export default function Home() {
           : `model-${Date.now()}`,
       name: "",
       tag: "Custom",
-      accent: "from-zinc-900 via-emerald-900 to-emerald-600",
+      accent: "from-stone-900 via-zinc-700 to-amber-200",
       createdAt: new Date().toISOString(),
       details: { ...defaultModelPreferences, gender: profile.gender },
     };
@@ -4234,7 +4368,7 @@ export default function Home() {
   function selectAIModelFor(model: AIModelPreset, page: AppPage) {
     setActiveAIModelId(model.id);
     setActivePage(page);
-    showToast(`${model.name} is now your model`, {
+    showToast(`${model.name} is now your fitting model.`, {
       subtext: page === "product" ? "Product to Model studio" : "AI Try-On Studio",
     });
   }
@@ -4352,6 +4486,745 @@ export default function Home() {
   function deleteSavedOutfit(outfitId: string) {
     setSavedOutfits((current) => current.filter((outfit) => outfit.id !== outfitId));
     if (authUser) void deleteCloudSavedOutfit(authUser.id, outfitId);
+  }
+
+  // ----- AI Models: rotating outfits + custom preview generation -------------
+
+  /** Tap a featured card to restyle it — cycles to a different random outfit. */
+  function cycleModelOutfit(model: AIModelPreset) {
+    const outfits = model.outfits || [];
+    if (outfits.length < 2) return;
+    setModelOutfitIndex((current) => {
+      const previous = current[model.id] ?? 0;
+      let next = previous;
+      while (next === previous) {
+        next = Math.floor(Math.random() * outfits.length);
+      }
+      return { ...current, [model.id]: next };
+    });
+  }
+
+  /**
+   * Generate a casting preview for the custom model draft via /api/models/generate
+   * (OpenAI gpt-image-1). Consumes one daily fitting (same plan gate as 2D) so
+   * image-provider usage stays inside the existing limits. Honest failure paths:
+   * a missing provider key surfaces the server's needsApiKey message, never a
+   * faked preview.
+   */
+  async function generateModelPreview() {
+    if (!modelDraft) return;
+    const check = canGenerate2D(planUser);
+    if (!check.allowed) {
+      openUpgradeModal("2d_daily_limit");
+      setModelGenNotice(check.message || "Daily generation limit reached.");
+      return;
+    }
+    setIsGeneratingModel(true);
+    setModelGenNotice("");
+    try {
+      const response = await fetch("/api/models/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: modelDraft.name,
+          styleTitle: modelDraft.tag,
+          details: { ...modelDraft.details },
+          ownerId: authUser?.id || getOrCreateGuestId(),
+        }),
+      });
+      const payload = (await response.json()) as {
+        success?: boolean;
+        previewImageUrl?: string;
+        message?: string;
+        needsApiKey?: boolean;
+        needsStorage?: boolean;
+      };
+      if (!response.ok || !payload.success || !payload.previewImageUrl) {
+        if (payload.needsApiKey || payload.needsStorage) {
+          setModelGenNotice(payload.message || "The image provider is not connected yet.");
+        }
+        throw new Error(payload.message || "Model preview generation failed.");
+      }
+      setModelDraft((current) =>
+        current ? { ...current, previewImageUrl: payload.previewImageUrl } : current
+      );
+      record2DGeneration(planUser);
+      await saveGenerationTime(accountEmail, authUser?.id);
+      showToast("Model preview ready", {
+        subtext: "Save it to My Models to reuse it anywhere.",
+        type: "success",
+      });
+    } catch (error) {
+      showToast("Model preview failed", {
+        subtext: error instanceof Error ? error.message : undefined,
+        type: "error",
+      });
+    } finally {
+      setIsGeneratingModel(false);
+    }
+  }
+
+  // ----- Ghost Mannequin: sources, generation, save/export --------------------
+
+  /** Map a garment type to the closet category a ghost result saves into. */
+  function ghostCategoryFor(garment: string): ClothingCategory {
+    if (["Pants", "Shorts", "Skirt"].includes(garment)) return "Bottom";
+    if (["Jacket", "Hoodie"].includes(garment)) return "Layer";
+    return "Top";
+  }
+
+  async function handleGhostSlotUpload(
+    slot: "front" | "back" | "collar" | "detail",
+    files: FileList | null
+  ) {
+    const file = files?.[0];
+    if (!file) return;
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+    if (file.type && !allowedTypes.includes(file.type.toLowerCase())) {
+      showToast("Unsupported image type", {
+        subtext: "Upload a JPG, PNG, or WEBP file.",
+        type: "error",
+      });
+      return;
+    }
+    const dataUrl = await fileToDataUrl(file);
+    setGhostImages((current) => ({ ...current, [slot]: dataUrl }));
+  }
+
+  function clearGhostSlot(slot: "front" | "back" | "collar" | "detail") {
+    setGhostImages((current) => {
+      const next = { ...current };
+      delete next[slot];
+      return next;
+    });
+    if (slot === "front") setGhostItem(null);
+  }
+
+  /**
+   * Run the ghost mannequin generation via /api/ghost/generate (OpenAI image
+   * edit). Counts as one daily fitting. Successful results also join the
+   * standard generated-looks pipeline (gallery, persistence, expiry, sharing)
+   * with mode "Ghost Mannequin".
+   */
+  async function generateGhost() {
+    if (!ghostImages.front) {
+      showToast("Add a front garment photo first", { type: "info" });
+      return;
+    }
+    const check = canGenerate2D(planUser);
+    if (!check.allowed) {
+      openUpgradeModal("2d_daily_limit");
+      setGhostNotice(check.message || "Daily generation limit reached.");
+      return;
+    }
+    setIsGhosting(true);
+    setGhostNotice("");
+    try {
+      const response = await fetch("/api/ghost/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          images: ghostImages,
+          garmentType: ghostGarment,
+          sourceKind: ghostSourceKind,
+          outputStyle: ghostStyle,
+          advanced: ghostAdvanced,
+          ownerId: authUser?.id || getOrCreateGuestId(),
+        }),
+      });
+      const payload = (await response.json()) as {
+        success?: boolean;
+        resultImageUrl?: string;
+        prompt?: string;
+        message?: string;
+        needsApiKey?: boolean;
+        needsStorage?: boolean;
+      };
+      if (!response.ok || !payload.success || !payload.resultImageUrl) {
+        if (payload.needsApiKey || payload.needsStorage) {
+          setGhostNotice(payload.message || "The image provider is not connected yet.");
+        }
+        throw new Error(payload.message || "Ghost mannequin generation failed.");
+      }
+      record2DGeneration(planUser);
+      await saveGenerationTime(accountEmail, authUser?.id);
+      const createdAt = new Date().toISOString();
+      const id =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `ghost-${Date.now()}`;
+      setGhostResult({
+        id,
+        createdAt,
+        sourceImageUrl: ghostImages.front,
+        resultImageUrl: payload.resultImageUrl,
+        prompt: payload.prompt || "",
+        garmentType: ghostGarment,
+        outputStyle: ghostStyle,
+      });
+      setGhostCompare(50);
+      if (isRenderableImageUrl(payload.resultImageUrl)) {
+        const look: Generated2DLook = {
+          createdAt,
+          id,
+          imageUrl: payload.resultImageUrl,
+          mode: "Ghost Mannequin",
+          notes: "",
+          outfit: {},
+          provider: "openai",
+          prompt: payload.prompt,
+          // Keep the before-image only when it is hosted (closet https) — large
+          // inline data URLs must not enter the cloud-synced looks payload.
+          ghostSourceUrl: ghostImages.front.startsWith("https://")
+            ? ghostImages.front
+            : undefined,
+        };
+        setGeneratedLooks((current) => [look, ...current]);
+      }
+      setGhostStep(2);
+      showToast("Ghost shot ready", {
+        subtext: "Saved to your generated fittings.",
+        type: "success",
+      });
+    } catch (error) {
+      showToast("Ghost generation failed", {
+        subtext: error instanceof Error ? error.message : undefined,
+        type: "error",
+      });
+    } finally {
+      setIsGhosting(false);
+    }
+  }
+
+  /**
+   * Save a ghost result into the closet (and optionally jump to Product to
+   * Model wearing it). Reuses the existing upload pipeline — limits, account
+   * storage and cross-device sync all behave exactly like a manual upload.
+   */
+  async function saveGhostToCloset(
+    resultUrl: string,
+    options?: { useInProduct?: boolean }
+  ) {
+    try {
+      const response = await fetch(resultUrl);
+      const blob = await response.blob();
+      const category = ghostCategoryFor(ghostGarment);
+      const file = new File(
+        [blob],
+        `ghost-${ghostGarment.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`,
+        { type: blob.type || "image/png" }
+      );
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      const item = await handleClothingUpload(transfer.files, category);
+      if (!item) return;
+      if (options?.useInProduct) {
+        applyClosetItem(item);
+        setActivePage("product");
+        showToast("Ghost shot ready in Product to Model", {
+          subtext: `${item.name} · ${category}`,
+        });
+      } else {
+        showToast("Saved to closet", { subtext: `${item.name} · ${category}` });
+      }
+    } catch {
+      showToast("Could not save this result to the closet", { type: "error" });
+    }
+  }
+
+  /** Copy the exact prompt + settings the generation uses. */
+  async function copyGhostSettings() {
+    const views = (Object.keys(ghostImages) as Array<"front" | "back" | "collar" | "detail">)
+      .filter((view) => Boolean(ghostImages[view]));
+    const prompt = buildGhostPrompt({
+      garmentType: ghostGarment,
+      sourceKind: ghostSourceKind,
+      outputStyle: ghostStyle,
+      advanced: ghostAdvanced,
+      views: views.length ? views : ["front"],
+    });
+    const payload = JSON.stringify(
+      {
+        garmentType: ghostGarment,
+        sourceKind: ghostSourceKind,
+        outputStyle: ghostStyle,
+        advanced: ghostAdvanced,
+        prompt,
+        negativePrompt: GHOST_NEGATIVE_PROMPT,
+      },
+      null,
+      2
+    );
+    try {
+      await navigator.clipboard.writeText(payload);
+      showToast("Settings copied", { subtext: "Prompt + options are on your clipboard." });
+    } catch {
+      showToast("Could not copy settings", { type: "error" });
+    }
+  }
+
+  // ----- Ghost Mannequin studio panes ----------------------------------------
+
+  /** LEFT — source photos: multi-view garment uploads + garment/source type. */
+  function renderGhostSources() {
+    const slots: Array<{
+      key: "front" | "back" | "collar" | "detail";
+      label: string;
+      required?: boolean;
+    }> = [
+      { key: "front", label: "Front", required: true },
+      { key: "back", label: "Back" },
+      { key: "collar", label: "Inside collar / neckline" },
+      { key: "detail", label: "Sleeve / detail" },
+    ];
+    return (
+      <div className="space-y-4">
+        <div className="panel p-4 sm:p-5">
+          <p className="font-hud text-[9px] text-gold">Source photos</p>
+          <p className="mt-1.5 text-[11px] font-medium leading-4 text-bone/45">
+            One front image works for a basic result — adding back and inside-collar
+            shots produces a far better invisible-mannequin reconstruction.
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <label className="font-hud text-[8px] text-bone/45">
+              Photo shows
+              <select
+                className="field mt-1.5 w-full px-3 py-2.5 text-sm font-semibold normal-case tracking-normal"
+                onChange={(event) => setGhostSourceKind(event.target.value)}
+                value={ghostSourceKind}
+              >
+                {GHOST_SOURCE_KINDS.map((kind) => (
+                  <option key={kind}>{kind}</option>
+                ))}
+              </select>
+            </label>
+            <label className="font-hud text-[8px] text-bone/45">
+              Garment type
+              <select
+                className="field mt-1.5 w-full px-3 py-2.5 text-sm font-semibold normal-case tracking-normal"
+                onChange={(event) => setGhostGarment(event.target.value)}
+                value={ghostGarment}
+              >
+                {GHOST_GARMENT_TYPES.map((garment) => (
+                  <option key={garment}>{garment}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="mt-3 space-y-2">
+            {slots.map((slot) => {
+              const image = ghostImages[slot.key];
+              return (
+                <div
+                  key={slot.key}
+                  className={`hanger-slot ${image ? "filled" : ""} flex items-center gap-2.5 p-2.5`}
+                >
+                  {image ? (
+                    <motion.img
+                      key={image.slice(0, 48)}
+                      initial={{ opacity: 0, scale: 0.9 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ duration: 0.22 }}
+                      src={image}
+                      alt={`${slot.label} garment photo`}
+                      className="h-11 w-11 flex-none rounded-lg object-cover"
+                    />
+                  ) : (
+                    <span className="grid h-11 w-11 flex-none place-items-center rounded-lg border border-dashed border-[var(--line)] text-bone/25">
+                      <Plus size={13} />
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-bone">
+                      {slot.label}
+                      {slot.required && (
+                        <span className="font-hud ml-1.5 text-[7px] text-gold">
+                          Required
+                        </span>
+                      )}
+                    </p>
+                    <p className="font-hud mt-0.5 text-[8px] text-bone/35">
+                      {image ? "Added" : "Empty"}
+                    </p>
+                  </div>
+                  <label
+                    aria-label={`Upload ${slot.label.toLowerCase()} photo`}
+                    className="btn-ghost grid h-9 w-9 flex-none cursor-pointer place-items-center rounded-lg"
+                  >
+                    <UploadCloud size={13} />
+                    <input
+                      accept="image/*"
+                      className="sr-only"
+                      type="file"
+                      onChange={(event) => {
+                        void handleGhostSlotUpload(slot.key, event.currentTarget.files);
+                        event.currentTarget.value = "";
+                      }}
+                    />
+                  </label>
+                  {image && (
+                    <button
+                      aria-label={`Clear ${slot.label.toLowerCase()} photo`}
+                      className="btn-ghost grid h-9 w-9 flex-none place-items-center rounded-lg text-bone/60"
+                      onClick={() => clearGhostSlot(slot.key)}
+                      type="button"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        {renderClosetMini({
+          framed: true,
+          onSelect: (item) => {
+            if (!isRenderableImageUrl(item.imageUrl)) return;
+            setGhostItem((current) => (current?.id === item.id ? null : item));
+            setGhostImages((current) =>
+              current.front === item.imageUrl
+                ? (() => {
+                    const next = { ...current };
+                    delete next.front;
+                    return next;
+                  })()
+                : { ...current, front: item.imageUrl }
+            );
+          },
+        })}
+      </div>
+    );
+  }
+
+  /** CENTER — before/after product stage + generate dock + recent results. */
+  function renderGhostStage() {
+    const ghostLooks = generatedLooks.filter(
+      (look) =>
+        look.mode === "Ghost Mannequin" &&
+        isRenderableImageUrl(look.imageUrl) &&
+        !brokenLookIds.has(look.id)
+    );
+    const latestGhostLook = ghostLooks[0];
+    return (
+      <div className="space-y-4">
+        <div className="canvas-frame overflow-hidden">
+          <div className="relative mx-auto aspect-[3/4] w-full max-w-[540px]">
+            {isGhosting ? (
+              <div className="absolute inset-0">
+                <div className="shimmer absolute inset-0 opacity-90" />
+                <div className="scanline" />
+                <div className="absolute inset-0 grid place-items-center px-6 text-center">
+                  <div>
+                    <p className="font-hud text-[9px] text-lav">Ghost · In progress</p>
+                    <p className="font-display mt-2 text-2xl italic text-bone">
+                      Lifting the garment
+                    </p>
+                    <p className="mt-2 text-xs font-medium text-bone/45">
+                      Removing the support, rebuilding the collar…
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : ghostResult ? (
+              <div className="absolute inset-0 select-none">
+                <img
+                  src={ghostResult.sourceImageUrl}
+                  alt="Original garment photo"
+                  className="absolute inset-0 h-full w-full object-contain p-6"
+                />
+                <div
+                  className="absolute inset-0 bg-ink-2"
+                  style={{ clipPath: `inset(0 0 0 ${ghostCompare}%)` }}
+                >
+                  <motion.img
+                    key={ghostResult.resultImageUrl}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.45 }}
+                    src={ghostResult.resultImageUrl}
+                    alt="Ghost mannequin result"
+                    className="h-full w-full object-contain p-6"
+                  />
+                </div>
+                <div
+                  className="pointer-events-none absolute inset-y-0 w-px bg-gold/70"
+                  style={{ left: `${ghostCompare}%` }}
+                  aria-hidden
+                />
+                <span className="font-hud absolute left-3 top-3 rounded-full bg-ink/75 px-2.5 py-1 text-[8px] text-bone/70 backdrop-blur">
+                  Before
+                </span>
+                <span className="font-hud absolute right-3 top-3 rounded-full bg-gold px-2.5 py-1 text-[8px] text-ink">
+                  After
+                </span>
+                <input
+                  aria-label="Compare before and after"
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={ghostCompare}
+                  onChange={(event) => setGhostCompare(Number(event.target.value))}
+                  className="absolute inset-x-8 bottom-4 accent-[var(--gold)]"
+                />
+              </div>
+            ) : latestGhostLook ? (
+              <button
+                className="absolute inset-0 block"
+                onClick={() => openLookPreview(latestGhostLook)}
+                type="button"
+                aria-label="View latest ghost shot larger"
+              >
+                <img
+                  src={latestGhostLook.imageUrl}
+                  alt="Latest ghost mannequin result"
+                  className="h-full w-full object-contain p-6"
+                />
+                <span className="font-hud absolute left-3 top-3 rounded-full bg-ink/75 px-2.5 py-1 text-[8px] text-gold backdrop-blur">
+                  Latest ghost shot
+                </span>
+              </button>
+            ) : (
+              <>
+                <div className="canvas-floor" aria-hidden />
+                <PremiumEmptyState
+                  className="h-full"
+                  icon={<Ghost size={22} />}
+                  eyebrow="Invisible Mannequin"
+                  title="The garment takes the stage."
+                  sub="Upload a garment photo — it returns as a clean ecommerce product shot, worn by no one."
+                />
+              </>
+            )}
+          </div>
+          <div className="border-t border-[var(--line)] p-4 sm:px-6">
+            {ghostNotice && (
+              <p className="mb-3 rounded-2xl border border-warn/30 bg-warn/[0.07] p-3 text-xs font-medium text-warn">
+                {ghostNotice}
+              </p>
+            )}
+            <motion.button
+              whileTap={{ scale: 0.985 }}
+              className="btn-gold button-sheen glow-gold flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={isGhosting}
+              onClick={() => void generateGhost()}
+              type="button"
+            >
+              <WandSparkles size={16} />
+              {isGhosting ? "Lifting the garment..." : "Generate ghost shot"}
+            </motion.button>
+            <p className="font-hud mt-2 text-center text-[8px] text-bone/35">
+              Uses one daily fitting · front photo required
+            </p>
+            {ghostResult && (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button
+                  className="btn-ghost inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
+                  onClick={() =>
+                    downloadAsset(ghostResult.resultImageUrl, `${ghostResult.id}.png`)
+                  }
+                  type="button"
+                >
+                  <Download size={13} />
+                  Download
+                </button>
+                <button
+                  className="btn-ghost inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
+                  onClick={() => void saveGhostToCloset(ghostResult.resultImageUrl)}
+                  type="button"
+                >
+                  <Archive size={13} />
+                  Save to closet
+                </button>
+                <button
+                  className="btn-lav inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
+                  onClick={() =>
+                    void saveGhostToCloset(ghostResult.resultImageUrl, {
+                      useInProduct: true,
+                    })
+                  }
+                  type="button"
+                >
+                  <Camera size={13} />
+                  Use in Product Shots
+                </button>
+                <button
+                  className="btn-ghost inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
+                  onClick={() => void copyGhostSettings()}
+                  type="button"
+                >
+                  <Share2 size={13} />
+                  Copy settings
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {ghostLooks.length > 0 && (
+          <div className="panel p-4 sm:p-5">
+            <p className="font-hud text-[9px] text-bone/50">
+              Recent ghost shots
+              <span className="ml-2 text-bone/30">{ghostLooks.length}</span>
+            </p>
+            <div className="studio-tabs mt-3 flex snap-x gap-3 overflow-x-auto pb-2">
+              {ghostLooks.slice(0, 8).map((look, index) => (
+                <motion.div
+                  key={look.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3, delay: Math.min(index * 0.04, 0.24) }}
+                  className="w-[132px] shrink-0 snap-start"
+                >
+                  <button
+                    className="editorial-card block w-full overflow-hidden rounded-xl border border-[var(--line)] bg-ink-2"
+                    onClick={() => openLookPreview(look)}
+                    type="button"
+                    aria-label="View ghost shot larger"
+                  >
+                    <img
+                      src={look.imageUrl}
+                      alt="Ghost mannequin result"
+                      className="editorial-img aspect-[3/4] w-full object-contain p-2"
+                      onError={() =>
+                        setBrokenLookIds((prev) => {
+                          const next = new Set(prev);
+                          next.add(look.id);
+                          return next;
+                        })
+                      }
+                    />
+                  </button>
+                  <div className="mt-1.5 flex items-center gap-0.5">
+                    <button
+                      aria-label="Download ghost shot"
+                      className="btn-ghost grid h-7 flex-1 place-items-center rounded-md"
+                      onClick={() => downloadAsset(look.imageUrl, `${look.id}.png`)}
+                      type="button"
+                    >
+                      <Download size={11} />
+                    </button>
+                    <button
+                      aria-label="Save ghost shot to closet"
+                      className="btn-ghost grid h-7 flex-1 place-items-center rounded-md"
+                      onClick={() => void saveGhostToCloset(look.imageUrl)}
+                      type="button"
+                    >
+                      <Archive size={11} />
+                    </button>
+                    <button
+                      aria-label="Share ghost shot"
+                      className="btn-ghost grid h-7 flex-1 place-items-center rounded-md"
+                      onClick={() =>
+                        void shareAsset({ id: look.id, kind: "2d", imageUrl: look.imageUrl })
+                      }
+                      type="button"
+                    >
+                      <Share2 size={11} />
+                    </button>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  /** RIGHT — output style, advanced toggles and the live prompt. */
+  function renderGhostSettings() {
+    const views = (
+      Object.keys(ghostImages) as Array<"front" | "back" | "collar" | "detail">
+    ).filter((view) => Boolean(ghostImages[view]));
+    const livePrompt = buildGhostPrompt({
+      garmentType: ghostGarment,
+      sourceKind: ghostSourceKind,
+      outputStyle: ghostStyle,
+      advanced: ghostAdvanced,
+      views: views.length ? views : ["front"],
+    });
+    return (
+      <div className="panel overflow-hidden">
+        <InspectorSection title="Output style" hint="How the final product shot is staged.">
+          <div className="flex flex-wrap gap-1.5">
+            {GHOST_OUTPUT_STYLES.map((style) => (
+              <button
+                key={style}
+                className={`rounded-full px-3 py-1.5 text-xs font-bold transition active:translate-y-px ${
+                  ghostStyle === style
+                    ? "bg-bone text-ink shadow-md shadow-black/30"
+                    : "btn-ghost text-bone/70"
+                }`}
+                onClick={() => setGhostStyle(style)}
+                type="button"
+              >
+                {style}
+              </button>
+            ))}
+          </div>
+        </InspectorSection>
+
+        <InspectorSection title="Advanced" hint="Fine-tune what the generation removes and preserves.">
+          <div className="space-y-1">
+            {GHOST_ADVANCED_OPTIONS.map((option) => {
+              const enabled = Boolean(ghostAdvanced[option.key]);
+              return (
+                <label
+                  key={option.key}
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-transparent px-2 py-1.5 text-[11px] font-semibold text-bone/70 transition hover:border-[var(--line)] hover:text-bone"
+                >
+                  {option.label}
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    checked={enabled}
+                    onChange={() =>
+                      setGhostAdvanced((current) => ({
+                        ...current,
+                        [option.key]: !current[option.key],
+                      }))
+                    }
+                  />
+                  <span
+                    aria-hidden
+                    className={`relative h-4 w-7 flex-none rounded-full transition ${
+                      enabled ? "bg-gold" : "bg-ink-4"
+                    }`}
+                  >
+                    <motion.span
+                      animate={{ x: enabled ? 13 : 2 }}
+                      transition={{ type: "spring", stiffness: 500, damping: 34 }}
+                      className={`absolute top-0.5 h-3 w-3 rounded-full ${
+                        enabled ? "bg-ink" : "bg-bone/40"
+                      }`}
+                    />
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </InspectorSection>
+
+        <InspectorSection
+          title="Prompt"
+          hint="The exact instruction sent to the image provider."
+          action={
+            <button
+              className="font-hud text-[8px] text-gold hover:underline"
+              onClick={() => void copyGhostSettings()}
+              type="button"
+            >
+              Copy
+            </button>
+          }
+        >
+          <p className="font-hud max-h-32 overflow-y-auto text-[8px] leading-relaxed normal-case tracking-wide text-bone/45">
+            {livePrompt}
+          </p>
+        </InspectorSection>
+      </div>
+    );
   }
 
   // ----- Midnight Atelier workspace helpers (plain JSX, no remounting) -------
@@ -5915,137 +6788,68 @@ export default function Home() {
                   {MODE_META.ghost.title}
                 </h1>
               </div>
-              <span className="font-hud rounded-full border border-warn/40 bg-warn/10 px-3 py-1.5 text-[9px] text-warn">
-                Beta · Generation coming soon
+              <span className="font-hud rounded-full border border-[var(--line)] bg-ink-3 px-3 py-1.5 text-[9px] text-bone/60">
+                {planLabel} · {isPremium ? "Unlimited shots" : `${remaining2D} left today`}
               </span>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)_310px] xl:grid-cols-[320px_minmax(0,1fr)_344px]">
-              <div className="order-2 space-y-4 lg:order-none">
-                <div className="panel p-4 sm:p-5">
-                  <p className="font-hud text-[9px] text-bone/50">Add the garment</p>
-                  <div className="mt-3 space-y-2">
-                    <select
-                      aria-label="Upload category"
-                      className="field w-full px-3 py-2.5 text-sm font-semibold"
-                      onChange={(event) =>
-                        setSelectedCategory(event.target.value as ClothingCategory)
-                      }
-                      value={selectedCategory}
-                    >
-                      {clothingCategories.map((category) => (
-                        <option key={category}>{category}</option>
-                      ))}
-                    </select>
-                    <label className="btn-bone flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold">
-                      <UploadCloud size={15} />
-                      Upload product photo
-                      <input
-                        accept="image/*"
-                        className="sr-only"
-                        type="file"
-                        onChange={(event) => {
-                          // Kick off the upload BEFORE resetting the input — the
-                          // FileList is live and clearing value would empty it.
-                          const pending = handleClothingUpload(
-                            event.currentTarget.files,
-                            selectedCategory
-                          );
-                          event.currentTarget.value = "";
-                          void pending.then((item) => {
-                            if (item) setGhostItem(item);
-                          });
-                        }}
-                      />
-                    </label>
-                  </div>
-                </div>
-                {renderClosetMini({
-                  framed: true,
-                  onSelect: (item) =>
-                    setGhostItem((current) => (current?.id === item.id ? null : item)),
-                })}
-              </div>
+            {/* Desktop: sources / product stage / settings */}
+            <WorkspaceShell
+              wardrobe={renderGhostSources()}
+              stage={renderGhostStage()}
+              inspector={renderGhostSettings()}
+            />
 
-              <div className="canvas-frame order-1 overflow-hidden lg:order-none">
-                <div className="relative mx-auto aspect-[3/4] w-full max-w-[520px]">
-                  <div className="canvas-floor" aria-hidden />
-                  {ghostItem ? (
-                    <motion.div
-                      key={ghostItem.id}
-                      className="absolute inset-0 grid place-items-center p-8"
-                      initial={{ opacity: 0, scale: 0.97 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ duration: 0.35 }}
-                    >
-                      <img
-                        src={ghostItem.imageUrl}
-                        alt={ghostItem.name}
-                        className="max-h-full max-w-full rounded-xl object-contain drop-shadow-[0_30px_40px_rgba(0,0,0,0.5)]"
-                      />
-                      <button
-                        className="btn-ghost absolute right-3 top-3 rounded-full px-3 py-1.5 text-xs font-bold text-bone/70"
-                        onClick={() => setGhostItem(null)}
-                        type="button"
-                      >
-                        Remove
-                      </button>
-                    </motion.div>
-                  ) : (
-                    <PremiumEmptyState
-                      className="h-full"
-                      icon={<Camera size={22} />}
-                      eyebrow="Ghost Mannequin"
-                      title="The garment takes the stage."
-                      sub="Pick a piece from your closet or upload a product photo — it appears here, ready for invisible-mannequin framing."
-                    />
-                  )}
-                </div>
-                <div className="border-t border-[var(--line)] p-4 sm:px-6">
-                  <button
-                    className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl border border-[var(--line)] bg-ink-4 px-5 py-4 text-sm font-bold text-bone/40"
-                    disabled
-                    type="button"
+            {/* Mobile: guided ghost wizard */}
+            <div className="lg:hidden">
+              <StepBar
+                steps={["Source", "Style", "Result"]}
+                active={ghostStep}
+                onSelect={setGhostStep}
+              />
+              <div className="mt-4">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={ghostStep}
+                    initial={{ opacity: 0, x: 26 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -26 }}
+                    transition={{ duration: 0.22, ease: "easeOut" }}
                   >
-                    <WandSparkles size={16} />
-                    Generate ghost shot — coming soon
-                  </button>
-                  <p className="font-hud mt-2 text-center text-[8px] text-bone/35">
-                    Nothing is generated from this studio yet — your picks are saved for launch
-                  </p>
-                </div>
-              </div>
-
-              <div className="panel order-3 h-fit p-4 sm:p-5 lg:order-none">
-                <p className="font-hud text-[9px] text-bone/50">Shot style</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {["Ghost mannequin", "Flat lay", "Clean ecommerce", "Studio white"].map(
-                    (style) => (
-                      <button
-                        key={style}
-                        className={`rounded-full px-3.5 py-2 text-xs font-bold transition active:translate-y-px ${
-                          ghostStyle === style
-                            ? "bg-bone text-ink shadow-md shadow-black/30"
-                            : "btn-ghost text-bone/70"
-                        }`}
-                        onClick={() => setGhostStyle(style)}
-                        type="button"
-                      >
-                        {style}
-                      </button>
-                    )
-                  )}
-                </div>
-                <p className="mt-3 text-[11px] font-medium leading-4 text-bone/40">
-                  Your product picks and shot style are kept ready for when generation opens.
-                </p>
+                    {ghostStep === 0 && (
+                      <div className="space-y-4">
+                        {renderGhostSources()}
+                        <button
+                          className="btn-bone w-full rounded-2xl px-4 py-3.5 text-sm font-bold"
+                          onClick={() => setGhostStep(1)}
+                          type="button"
+                        >
+                          Continue — output style
+                        </button>
+                      </div>
+                    )}
+                    {ghostStep === 1 && (
+                      <div className="space-y-4">
+                        {renderGhostSettings()}
+                        <button
+                          className="btn-gold glow-gold w-full rounded-2xl px-4 py-3.5 text-sm font-bold"
+                          onClick={() => setGhostStep(2)}
+                          type="button"
+                        >
+                          Continue — generate
+                        </button>
+                      </div>
+                    )}
+                    {ghostStep === 2 && renderGhostStage()}
+                  </motion.div>
+                </AnimatePresence>
               </div>
             </div>
           </section>
         )}
 
         {activePage === "models" && (
-          <section className="flex-1 space-y-5">
+          <section className="flex-1 space-y-6">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-hud text-[9px] text-gold">{MODE_META.models.eyebrow}</p>
@@ -6053,108 +6857,210 @@ export default function Home() {
                   {MODE_META.models.title}
                 </h1>
                 <p className="mt-2 max-w-xl text-sm font-medium leading-6 text-bone/50">
-                  Reusable model identities for fittings and product shots — saved models
-                  sync to your account and override profile defaults when selected.
+                  Pick a featured model, or cast your own — every model maps straight
+                  into the fitting room and product shots.
                 </p>
               </div>
-              <div className="flex flex-col items-start gap-2 sm:items-end">
-                <button
-                  className="btn-gold button-sheen inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold"
-                  onClick={() => setModelDraft(blankModelDraft())}
-                  type="button"
-                >
-                  <Plus size={14} />
-                  New AI model
-                </button>
-                <p className="font-hud inline-flex max-w-[280px] items-center gap-2 truncate rounded-full border border-[var(--line)] bg-ink-3 px-3 py-1.5 text-[8px] text-bone/55">
-                  <span className="text-lav">Inspiration</span>
-                  <FitRotator
-                    id={fitRotationIndex}
-                    text={defaultFitRotation[fitRotationIndex]}
-                    className="normal-case tracking-normal"
-                  />
+              <button
+                className="btn-gold button-sheen inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold"
+                onClick={() => setModelDraft(blankModelDraft())}
+                type="button"
+              >
+                <Plus size={14} />
+                Create model
+              </button>
+            </div>
+
+            {/* A — Featured default models */}
+            <div>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <p className="font-hud text-[9px] text-bone/50">Featured models</p>
+                <p className="font-hud text-[8px] text-bone/30">
+                  Tap a card to restyle its outfit
                 </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                {defaultAIModels.map((model, index) => {
+                  const outfits = model.outfits || [];
+                  const outfitIdx =
+                    (modelOutfitIndex[model.id] ?? 0) % Math.max(outfits.length, 1);
+                  const outfit = outfits[outfitIdx] || "";
+                  const pieces = outfit
+                    .split("·")
+                    .map((piece) => piece.trim())
+                    .filter(Boolean);
+                  const isActiveModel = activeAIModelId === model.id;
+                  return (
+                    <Reveal key={model.id} index={index}>
+                      <article
+                        className={`editorial-card flex h-full flex-col overflow-hidden rounded-2xl border bg-ink-3 ${
+                          isActiveModel
+                            ? "border-gold ring-1 ring-gold"
+                            : "border-[var(--line)]"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => cycleModelOutfit(model)}
+                          aria-label={`Restyle ${model.name} outfit preview`}
+                          title="Tap to cycle outfit preview"
+                          className="relative block w-full text-left"
+                        >
+                          {model.previewImageUrl ? (
+                            <img
+                              src={model.previewImageUrl}
+                              alt={model.name}
+                              className="editorial-img aspect-[3/4] w-full object-cover"
+                            />
+                          ) : (
+                            <div
+                              className={`relative aspect-[3/4] w-full overflow-hidden bg-gradient-to-br ${model.accent}`}
+                            >
+                              <div
+                                className="absolute inset-0"
+                                style={motifStyle(model.motif)}
+                                aria-hidden
+                              />
+                              <motion.span
+                                key={`${model.id}-glyph-${outfitIdx}`}
+                                initial={{ opacity: 0.5, scale: 0.94 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                transition={{ duration: 0.4, ease: "easeOut" }}
+                                className="font-display absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-1/2 text-7xl italic text-white/90"
+                              >
+                                {model.name.slice(0, 1)}
+                              </motion.span>
+                            </div>
+                          )}
+                          <span className="font-hud absolute left-2 top-2 rounded-full bg-ink/75 px-2.5 py-1 text-[8px] text-gold backdrop-blur">
+                            {model.tag}
+                          </span>
+                          {isActiveModel && (
+                            <span className="font-hud absolute right-2 top-2 rounded-full bg-gold px-2 py-1 text-[8px] text-ink">
+                              Active
+                            </span>
+                          )}
+                          {pieces.length > 0 && (
+                            <div className="absolute inset-x-2 bottom-2">
+                              <AnimatePresence mode="wait" initial={false}>
+                                <motion.div
+                                  key={outfitIdx}
+                                  initial={{ opacity: 0, y: 8 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  exit={{ opacity: 0, y: -8 }}
+                                  transition={{ duration: 0.24 }}
+                                  className="flex flex-wrap gap-1"
+                                >
+                                  {pieces.map((piece) => (
+                                    <span
+                                      key={piece}
+                                      className="font-hud rounded-full bg-ink/80 px-2 py-1 text-[7px] normal-case tracking-wide text-bone/85 backdrop-blur"
+                                    >
+                                      {piece}
+                                    </span>
+                                  ))}
+                                </motion.div>
+                              </AnimatePresence>
+                            </div>
+                          )}
+                        </button>
+                        <div className="flex flex-1 flex-col gap-2.5 p-3.5">
+                          <div>
+                            <p className="font-display text-lg italic leading-tight text-bone">
+                              {model.name}
+                            </p>
+                            <p className="mt-1 text-[11px] font-medium leading-4 text-bone/45">
+                              {model.description}
+                            </p>
+                          </div>
+                          <p className="font-hud mt-auto text-[7px] text-bone/30">
+                            Look {outfitIdx + 1}/{outfits.length || 1}
+                          </p>
+                          <button
+                            className="btn-gold w-full rounded-xl px-3 py-2 text-xs font-bold"
+                            onClick={() => selectAIModelFor(model, "tryon")}
+                            type="button"
+                          >
+                            Use in 2D
+                          </button>
+                          <button
+                            className="btn-ghost w-full rounded-xl px-3 py-2 text-xs font-bold"
+                            onClick={() => selectAIModelFor(model, "product")}
+                            type="button"
+                          >
+                            Use in Product Shots
+                          </button>
+                        </div>
+                      </article>
+                    </Reveal>
+                  );
+                })}
               </div>
             </div>
 
-            <AnimatePresence initial={false}>
-              {modelDraft && (
-                <motion.div
-                  key="model-draft"
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.24 }}
-                  className="panel border-gold/40 p-5 sm:p-6"
+            {/* B — Create custom model */}
+            <div className="panel overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-4 sm:px-6">
+                <div>
+                  <p className="font-hud text-[9px] text-lav">The casting call</p>
+                  <h2 className="font-display mt-1 text-2xl italic tracking-tight text-bone">
+                    Create a custom model
+                  </h2>
+                </div>
+                {modelDraft && (
+                  <button
+                    className="btn-ghost rounded-full px-4 py-2 text-sm font-bold text-bone/70"
+                    onClick={() => setModelDraft(null)}
+                    type="button"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+              {!modelDraft ? (
+                <PremiumEmptyState
+                  eyebrow="New face"
+                  title="Cast a model of your own."
+                  sub="Describe the look — age, build, hair, style — generate a casting preview, and save them to My Models."
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="font-display text-2xl italic tracking-tight text-bone">
-                      {aiModels.some((model) => model.id === modelDraft.id)
-                        ? `Edit ${modelDraft.name || "model"}`
-                        : "New AI model"}
-                    </h2>
-                    <button
-                      className="btn-ghost rounded-full px-4 py-2 text-sm font-bold text-bone/70"
-                      onClick={() => setModelDraft(null)}
-                      type="button"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    <input
-                      className="field px-3 py-3 text-sm font-semibold"
-                      onChange={(event) =>
-                        setModelDraft((current) =>
-                          current ? { ...current, name: event.target.value.slice(0, 40) } : current
-                        )
-                      }
-                      placeholder="Model name (required)"
-                      value={modelDraft.name}
-                    />
-                    <input
-                      className="field px-3 py-3 text-sm font-semibold"
-                      onChange={(event) =>
-                        setModelDraft((current) =>
-                          current ? { ...current, tag: event.target.value.slice(0, 30) } : current
-                        )
-                      }
-                      placeholder="Style tag (e.g. Streetwear)"
-                      value={modelDraft.tag === "Custom" ? "" : modelDraft.tag}
-                    />
-                    <select
-                      aria-label="Model gender"
-                      className="field px-3 py-3 text-sm font-semibold"
-                      onChange={(event) =>
-                        setModelDraft((current) =>
-                          current
-                            ? {
-                                ...current,
-                                details: {
-                                  ...current.details,
-                                  gender: event.target.value as Profile["gender"],
-                                },
-                              }
-                            : current
-                        )
-                      }
-                      value={modelDraft.details.gender || profile.gender}
-                    >
-                      <option>Woman</option>
-                      <option>Man</option>
-                    </select>
-                    {(
-                      [
-                        ["age", "Age"],
-                        ["bodyType", "Body type / build"],
-                        ["skinTone", "Skin tone"],
-                        ["hairColor", "Hair color"],
-                        ["hairStyle", "Hair style"],
-                        ["styleAesthetic", "Style aesthetic"],
-                      ] as Array<[keyof ModelPreferences, string]>
-                    ).map(([field, label]) => (
+                  <button
+                    className="btn-gold rounded-xl px-5 py-2.5 text-sm font-bold"
+                    onClick={() => setModelDraft(blankModelDraft())}
+                    type="button"
+                  >
+                    Start casting
+                  </button>
+                </PremiumEmptyState>
+              ) : (
+                <div className="grid gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+                  <div>
+                    <div className="grid gap-3 sm:grid-cols-2">
                       <input
-                        key={field}
+                        className="field px-3 py-3 text-sm font-semibold"
+                        onChange={(event) =>
+                          setModelDraft((current) =>
+                            current
+                              ? { ...current, name: event.target.value.slice(0, 40) }
+                              : current
+                          )
+                        }
+                        placeholder="Model name (required)"
+                        value={modelDraft.name}
+                      />
+                      <input
+                        className="field px-3 py-3 text-sm font-semibold"
+                        onChange={(event) =>
+                          setModelDraft((current) =>
+                            current
+                              ? { ...current, tag: event.target.value.slice(0, 30) }
+                              : current
+                          )
+                        }
+                        placeholder="Style category (e.g. Streetwear)"
+                        value={modelDraft.tag === "Custom" ? "" : modelDraft.tag}
+                      />
+                      <select
+                        aria-label="Model gender"
                         className="field px-3 py-3 text-sm font-semibold"
                         onChange={(event) =>
                           setModelDraft((current) =>
@@ -6163,145 +7069,244 @@ export default function Home() {
                                   ...current,
                                   details: {
                                     ...current.details,
-                                    [field]: event.target.value.slice(0, 80),
+                                    gender: event.target.value as Profile["gender"],
                                   },
                                 }
                               : current
                           )
                         }
-                        placeholder={label}
-                        value={modelDraft.details[field]}
-                      />
-                    ))}
+                        value={modelDraft.details.gender || profile.gender}
+                      >
+                        <option>Woman</option>
+                        <option>Man</option>
+                      </select>
+                      {(
+                        [
+                          ["age", "Age range (e.g. 25-30)"],
+                          ["bodyType", "Body type / build"],
+                          ["skinTone", "Skin tone"],
+                          ["hairColor", "Hair color"],
+                          ["hairStyle", "Hair style"],
+                          ["styleAesthetic", "Style notes (optional)"],
+                        ] as Array<[keyof ModelPreferences, string]>
+                      ).map(([field, label]) => (
+                        <input
+                          key={field}
+                          className="field px-3 py-3 text-sm font-semibold"
+                          onChange={(event) =>
+                            setModelDraft((current) =>
+                              current
+                                ? {
+                                    ...current,
+                                    details: {
+                                      ...current.details,
+                                      [field]: event.target.value.slice(0, 80),
+                                    },
+                                  }
+                                : current
+                            )
+                          }
+                          placeholder={label}
+                          value={modelDraft.details[field]}
+                        />
+                      ))}
+                    </div>
+                    {/* Live trait summary */}
+                    <div className="well mt-3 p-3">
+                      <p className="font-hud text-[8px] text-bone/45">Casting summary</p>
+                      <p className="mt-1.5 text-xs font-medium leading-5 text-bone/70">
+                        {[
+                          modelDraft.details.gender || profile.gender,
+                          modelDraft.details.age && `${modelDraft.details.age} yrs`,
+                          modelDraft.details.bodyType,
+                          modelDraft.details.skinTone &&
+                            `${modelDraft.details.skinTone} skin`,
+                          modelDraft.details.hairColor &&
+                            `${modelDraft.details.hairColor} hair`,
+                          modelDraft.details.hairStyle,
+                          modelDraft.tag !== "Custom" ? modelDraft.tag : "",
+                          modelDraft.details.styleAesthetic,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "Describe your model to see the summary."}
+                      </p>
+                    </div>
+                    {isGuest && (
+                      <p className="mt-3 rounded-2xl border border-warn/30 bg-warn/[0.07] p-3 text-sm font-medium text-warn">
+                        Saving models requires a free account — they sync across your devices.
+                      </p>
+                    )}
+                    {modelGenNotice && (
+                      <p className="mt-3 rounded-2xl border border-warn/30 bg-warn/[0.07] p-3 text-sm font-medium text-warn">
+                        {modelGenNotice}
+                      </p>
+                    )}
                   </div>
-                  {isGuest && (
-                    <p className="mt-3 rounded-2xl border border-warn/30 bg-warn/[0.07] p-3 text-sm font-medium text-warn">
-                      Saving models requires a free account — they sync across your devices.
-                    </p>
-                  )}
-                  <button
-                    className="btn-gold button-sheen mt-4 w-full rounded-2xl px-5 py-4 text-sm font-bold"
-                    onClick={saveModelDraft}
-                    type="button"
-                  >
-                    {isGuest ? "Create account to save this model" : "Save this model"}
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
 
-            {aiModels.length > 0 && (
-              <div>
-                <h2 className="font-display text-2xl italic tracking-tight text-bone">
-                  My AI models
-                </h2>
-                <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                  {aiModels.map((model, index) => (
-                    <Reveal key={model.id} index={index}>
-                      <article className="editorial-card overflow-hidden rounded-2xl border border-[var(--line)] bg-ink-3">
-                        <div
-                          className={`relative grid aspect-[4/5] place-items-center overflow-hidden bg-gradient-to-br ${model.accent}`}
-                        >
-                          <span className="font-display editorial-img text-7xl italic text-white/90">
-                            {(model.name || "M").slice(0, 1).toUpperCase()}
-                          </span>
-                          <span className="font-hud absolute bottom-3 left-3 rounded-full bg-ink/80 px-3 py-1 text-[9px] text-bone backdrop-blur">
-                            {model.tag}
-                          </span>
-                        </div>
-                        <div className="space-y-2 p-3">
-                          <p className="truncate text-sm font-bold text-bone">{model.name}</p>
-                          <button
-                            className="btn-bone w-full rounded-xl px-3 py-2 text-xs font-bold"
-                            onClick={() => selectAIModelFor(model, "tryon")}
-                            type="button"
-                          >
-                            Use in Try-On
-                          </button>
-                          <button
-                            className="btn-ghost w-full rounded-xl px-3 py-2 text-xs font-bold"
-                            onClick={() => selectAIModelFor(model, "product")}
-                            type="button"
-                          >
-                            Use in Product to Model
-                          </button>
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              className="btn-ghost rounded-xl px-3 py-2 text-xs font-bold text-bone/70"
-                              onClick={() => setModelDraft(model)}
-                              type="button"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              className="btn-ghost rounded-xl px-3 py-2 text-xs font-bold text-danger"
-                              onClick={() => deleteAIModel(model.id)}
-                              type="button"
-                            >
-                              Delete
-                            </button>
+                  {/* Casting preview + actions */}
+                  <div>
+                    <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl border border-[var(--line)] bg-black">
+                      {isGeneratingModel ? (
+                        <div className="absolute inset-0">
+                          <div className="shimmer absolute inset-0 opacity-90" />
+                          <div className="scanline" />
+                          <div className="absolute inset-0 grid place-items-center px-4 text-center">
+                            <div>
+                              <p className="font-hud text-[8px] text-lav">
+                                Casting · In progress
+                              </p>
+                              <p className="font-display mt-2 text-lg italic text-bone">
+                                Developing your model
+                              </p>
+                            </div>
                           </div>
                         </div>
-                      </article>
-                    </Reveal>
-                  ))}
+                      ) : modelDraft.previewImageUrl ? (
+                        <motion.img
+                          key={modelDraft.previewImageUrl}
+                          initial={{ opacity: 0, scale: 0.985 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={{ duration: 0.45 }}
+                          src={modelDraft.previewImageUrl}
+                          alt="Generated model preview"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="absolute inset-0 grid place-items-center px-4 text-center">
+                          <div>
+                            <Users className="mx-auto text-bone/25" size={22} />
+                            <p className="mt-2 text-xs font-medium text-bone/40">
+                              The casting preview appears here.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      className="btn-lav mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-50"
+                      disabled={isGeneratingModel}
+                      onClick={() => void generateModelPreview()}
+                      type="button"
+                    >
+                      <WandSparkles size={14} />
+                      {isGeneratingModel
+                        ? "Developing..."
+                        : modelDraft.previewImageUrl
+                          ? "Regenerate preview"
+                          : "Generate preview"}
+                    </button>
+                    <p className="font-hud mt-1.5 text-center text-[7px] text-bone/35">
+                      Uses one daily fitting
+                    </p>
+                    <button
+                      className="btn-gold button-sheen mt-2 w-full rounded-xl px-4 py-3 text-sm font-bold"
+                      onClick={saveModelDraft}
+                      type="button"
+                    >
+                      {isGuest ? "Create account to save this model" : "Save to My Models"}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
+            {/* C — My saved models */}
             <div>
-              <h2 className="font-display text-2xl italic tracking-tight text-bone">
-                Default models
-              </h2>
-              <p className="mt-1 text-sm font-medium text-bone/45">
-                Ready to use instantly — styled presets, shown with rotating fit
-                inspiration (not generated outputs).
-              </p>
-              <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                {defaultAIModels.map((model, index) => (
-                  <Reveal key={model.id} index={index}>
-                    <article className="editorial-card overflow-hidden rounded-2xl border border-[var(--line)] bg-ink-3">
-                      <div
-                        className={`relative grid aspect-[4/5] place-items-center overflow-hidden bg-gradient-to-br ${model.accent}`}
-                      >
-                        <span className="font-display editorial-img text-7xl italic text-white/90">
-                          {model.name.slice(0, 1)}
-                        </span>
-                        <span className="font-hud absolute bottom-3 left-3 rounded-full bg-ink/80 px-3 py-1 text-[9px] text-bone backdrop-blur">
-                          {model.tag}
-                        </span>
-                      </div>
-                      <div className="space-y-2 p-3">
-                        <p className="truncate text-sm font-bold text-bone">{model.name}</p>
-                        <p className="min-h-8 text-[11px] font-medium leading-4 text-bone/45">
-                          <FitRotator
-                            id={(fitRotationIndex + index) % defaultFitRotation.length}
-                            text={
-                              defaultFitRotation[
-                                (fitRotationIndex + index) % defaultFitRotation.length
-                              ]
-                            }
-                          />
-                        </p>
-                        <button
-                          className="btn-bone w-full rounded-xl px-3 py-2 text-xs font-bold"
-                          onClick={() => selectAIModelFor(model, "tryon")}
-                          type="button"
-                        >
-                          Use in Try-On
-                        </button>
-                        <button
-                          className="btn-ghost w-full rounded-xl px-3 py-2 text-xs font-bold"
-                          onClick={() => selectAIModelFor(model, "product")}
-                          type="button"
-                        >
-                          Use in Product to Model
-                        </button>
-                      </div>
-                    </article>
-                  </Reveal>
-                ))}
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <p className="font-hud text-[9px] text-bone/50">My models</p>
+                {aiModels.length > 0 && (
+                  <p className="font-hud text-[8px] text-bone/30">
+                    {aiModels.length} saved
+                  </p>
+                )}
               </div>
+              {aiModels.length === 0 ? (
+                <div className="panel">
+                  <PremiumEmptyState
+                    eyebrow="My models"
+                    title="No saved models yet."
+                    sub="Cast a custom model above, or restyle a featured model — saved models appear here, ready for any studio."
+                  />
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                  {aiModels.map((model, index) => {
+                    const isActiveModel = activeAIModelId === model.id;
+                    return (
+                      <Reveal key={model.id} index={index}>
+                        <article
+                          className={`editorial-card flex h-full flex-col overflow-hidden rounded-2xl border bg-ink-3 ${
+                            isActiveModel
+                              ? "border-gold ring-1 ring-gold"
+                              : "border-[var(--line)]"
+                          }`}
+                        >
+                          <div className="relative">
+                            {model.previewImageUrl ? (
+                              <img
+                                src={model.previewImageUrl}
+                                alt={model.name}
+                                className="editorial-img aspect-[3/4] w-full object-cover"
+                              />
+                            ) : (
+                              <div
+                                className={`relative grid aspect-[3/4] w-full place-items-center overflow-hidden bg-gradient-to-br ${model.accent}`}
+                              >
+                                <span className="font-display text-6xl italic text-white/90">
+                                  {(model.name || "M").slice(0, 1).toUpperCase()}
+                                </span>
+                              </div>
+                            )}
+                            <span className="font-hud absolute left-2 top-2 rounded-full bg-ink/75 px-2.5 py-1 text-[8px] text-bone backdrop-blur">
+                              {model.tag}
+                            </span>
+                            {isActiveModel && (
+                              <span className="font-hud absolute right-2 top-2 rounded-full bg-gold px-2 py-1 text-[8px] text-ink">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-1 flex-col gap-2 p-3.5">
+                            <p className="font-display truncate text-lg italic leading-tight text-bone">
+                              {model.name}
+                            </p>
+                            <button
+                              className="btn-gold mt-auto w-full rounded-xl px-3 py-2 text-xs font-bold"
+                              onClick={() => selectAIModelFor(model, "tryon")}
+                              type="button"
+                            >
+                              Use in 2D
+                            </button>
+                            <button
+                              className="btn-ghost w-full rounded-xl px-3 py-2 text-xs font-bold"
+                              onClick={() => selectAIModelFor(model, "product")}
+                              type="button"
+                            >
+                              Use in Product Shots
+                            </button>
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                className="btn-ghost rounded-xl px-3 py-2 text-xs font-bold text-bone/70"
+                                onClick={() => setModelDraft(model)}
+                                type="button"
+                              >
+                                Rename / Edit
+                              </button>
+                              <button
+                                className="btn-ghost rounded-xl px-3 py-2 text-xs font-bold text-danger"
+                                onClick={() => deleteAIModel(model.id)}
+                                type="button"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      </Reveal>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </section>
         )}
