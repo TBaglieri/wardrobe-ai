@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { Box, Download, Share2, X } from "lucide-react";
+import { Bookmark, Box, Download, Share2, X } from "lucide-react";
 import { isRenderableImageUrl } from "@/lib/image-url";
 
 /**
@@ -22,6 +22,8 @@ export function ImagePreviewModal({
   onClose,
   onDownload,
   onShare,
+  onSaveOutfit,
+  saveOutfitLabel = "Save Outfit",
   onGenerate3D,
   generate3DBusy = false,
 }: {
@@ -34,6 +36,9 @@ export function ImagePreviewModal({
   onClose: () => void;
   onDownload?: () => void;
   onShare?: () => void;
+  /** Premium Saved Outfits action; omit when the source look is unknown. */
+  onSaveOutfit?: () => void;
+  saveOutfitLabel?: string;
   /** Omit to hide the Generate 3D action (e.g. when opened from a 3D result). */
   onGenerate3D?: () => void;
   generate3DBusy?: boolean;
@@ -62,7 +67,7 @@ export function ImagePreviewModal({
   // (always last) spans the full row so no button is a lonely half-width
   // orphan. On sm+ the grid relaxes into a centered row.
   const actionCount =
-    [onDownload, onShare, onGenerate3D].filter(Boolean).length + 1;
+    [onDownload, onShare, onSaveOutfit, onGenerate3D].filter(Boolean).length + 1;
   const closeSpansRow = actionCount % 2 === 1;
 
   return (
@@ -126,6 +131,16 @@ export function ImagePreviewModal({
             >
               <Share2 size={14} />
               Share
+            </button>
+          )}
+          {onSaveOutfit && (
+            <button
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-black transition hover:border-zinc-300 active:translate-y-px"
+              onClick={onSaveOutfit}
+              type="button"
+            >
+              <Bookmark size={14} />
+              {saveOutfitLabel}
             </button>
           )}
           {onGenerate3D && (

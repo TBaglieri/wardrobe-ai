@@ -79,9 +79,13 @@ function isCloudImageUrl(url: unknown): url is string {
 // ----- Closet items ----------------------------------------------------------
 
 /**
- * Fetch the account's closet. Expired temporary items are filtered out and
- * cleaned up (row + storage file) best-effort so free-tier expiry holds on
- * every device.
+ * Fetch the account's closet — ALL rows, including ones whose free-tier
+ * temporary window has passed. The fetch layer cannot know the user's plan
+ * (entitlements may still be resolving), so it must never prune here: premium
+ * accounts keep every item, and a plan-blind delete at fetch time was exactly
+ * how premium closets lost clothing. Expiry display/cleanup is decided by the
+ * caller once the plan is known (free users prune via their expiry effect;
+ * premium promotion strips the temporary flags entirely).
  */
 export async function fetchCloudClosetItems(
   userId: string
@@ -98,16 +102,8 @@ export async function fetchCloudClosetItems(
     if (error) throw error;
 
     const rows = (data || []) as ClosetItemRow[];
-    const expired = rows.filter((row) => isExpired(row.expires_at));
-    if (expired.length) {
-      void deleteCloudClosetItems(
-        userId,
-        expired.map((row) => ({ id: row.id, storagePath: row.storage_path || undefined }))
-      );
-    }
-
     return rows
-      .filter((row) => !isExpired(row.expires_at) && isCloudImageUrl(row.image_url))
+      .filter((row) => isCloudImageUrl(row.image_url))
       .map((row) => ({
         id: row.id,
         name: row.name,
@@ -411,6 +407,71 @@ export async function deleteCloudAIModel(userId: string, modelId: string): Promi
     if (error) throw error;
   } catch (error) {
     warn("deleteCloudAIModel", error);
+  }
+}
+
+// ----- Saved outfits (premium compositions) -----------------------------------
+
+const SAVED_OUTFITS_TABLE = "wardrobe_saved_outfits";
+
+/**
+ * Saved outfits never expire with the generated media — the composition
+ * (closet item refs, model details, style notes) is the premium value and
+ * outlives the 7-day result expiry. Newest first.
+ */
+export async function fetchCloudSavedOutfits<T>(userId: string): Promise<T[] | null> {
+  if (!isSupabaseConfigured) return null;
+  try {
+    const { data, error } = await supabase
+      .from(SAVED_OUTFITS_TABLE)
+      .select("id,outfit,created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return ((data || []) as Array<{ outfit: T }>).map((row) => row.outfit).filter(Boolean);
+  } catch (error) {
+    warn("fetchCloudSavedOutfits", error);
+    return null;
+  }
+}
+
+export async function pushSavedOutfitsToCloud<
+  T extends { id: string; createdAt?: string }
+>(userId: string, outfits: T[]): Promise<boolean> {
+  if (!isSupabaseConfigured || !outfits.length) return !outfits.length;
+  const rows = outfits.map((outfit) => ({
+    id: outfit.id,
+    user_id: userId,
+    outfit,
+    created_at: outfit.createdAt || new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  }));
+  try {
+    const { error } = await supabase
+      .from(SAVED_OUTFITS_TABLE)
+      .upsert(rows, { onConflict: "user_id,id" });
+    if (error) throw error;
+    return true;
+  } catch (error) {
+    warn("pushSavedOutfitsToCloud", error);
+    return false;
+  }
+}
+
+export async function deleteCloudSavedOutfit(
+  userId: string,
+  outfitId: string
+): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  try {
+    const { error } = await supabase
+      .from(SAVED_OUTFITS_TABLE)
+      .delete()
+      .eq("user_id", userId)
+      .eq("id", outfitId);
+    if (error) throw error;
+  } catch (error) {
+    warn("deleteCloudSavedOutfit", error);
   }
 }
 

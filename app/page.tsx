@@ -3,6 +3,7 @@
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Bookmark,
   Bot,
   Box,
   ChevronDown,
@@ -40,7 +41,9 @@ import { getSource2DImageFor3DJob, isRenderableImageUrl } from "@/lib/image-url"
 import {
   deleteCloudAIModel,
   deleteCloudClosetItems,
+  deleteCloudSavedOutfit,
   fetchCloudAIModels,
+  fetchCloudSavedOutfits,
   fetchCloud3DJobs,
   fetchCloudClosetItems,
   fetchCloudLooks,
@@ -49,6 +52,7 @@ import {
   pushAIModelsToCloud,
   pushClosetItemsToCloud,
   pushLooksToCloud,
+  pushSavedOutfitsToCloud,
   pushUserStateToCloud,
   uploadClosetImageForUser,
 } from "@/lib/account-sync";
@@ -437,6 +441,10 @@ type Generated2DLook = {
   categorySupport?: Record<string, string>;
   // Enriched best-effort guidance from supporting items (shoes/layer/accessories).
   styleGuidance?: string;
+  // Which AI model preset (default or custom) was active for this look, so a
+  // saved outfit can restore it. Empty/undefined = profile defaults.
+  modelId?: string;
+  modelName?: string;
 };
 
 type ThreeDJob = {
@@ -622,8 +630,30 @@ type UpgradeReason =
   | "daily_limit"
   | "reuse_clothing"
   | "save_outfit"
+  | "saved_outfits"
   | "upload_limit"
   | "wardrobe_history";
+
+/**
+ * A premium "Saved Outfit": the full composition behind a generated look —
+ * which closet items were worn, the model identity used, and the style notes —
+ * plus the 2D preview. Unlike generated results, saved outfits never expire;
+ * only their preview media can (the composition stays reusable).
+ */
+type SavedOutfit = {
+  id: string;
+  name: string;
+  createdAt: string;
+  previewImageUrl: string;
+  source2DResultId?: string;
+  styleNotes?: string;
+  finalPrompt?: string;
+  provider?: string;
+  modelId?: string;
+  modelName?: string;
+  modelIdentity?: string;
+  items: Array<{ id: string; category: string; name: string }>;
+};
 
 function mapSavedGender(gender?: string): Profile["gender"] {
   if (gender === "Boy" || gender === "Man") return "Man";
@@ -1211,6 +1241,14 @@ function getUpgradeCopy(reason: UpgradeReason | null) {
     };
   }
 
+  if (reason === "saved_outfits") {
+    return {
+      headline: "Save your favorite outfits",
+      subtext:
+        "Upgrade to Premium to save generated looks with the exact closet items, model settings, and style notes used to create them.",
+    };
+  }
+
   if (reason === "upload_limit" || reason === "category_upload_limit") {
     return {
       headline: "Upgrade to add more clothing",
@@ -1764,6 +1802,17 @@ export default function Home() {
   const [ghostStyle, setGhostStyle] = useState("Ghost mannequin");
   // Category filter for the compact in-studio closet strips.
   const [closetStripFilter, setClosetStripFilter] = useState<ClosetPageFilter>("All");
+  // Premium Saved Outfits: full compositions saved from generated looks.
+  // Cached in localStorage (metadata only, no images) and synced to Supabase.
+  const [savedOutfits, setSavedOutfits] = useState<SavedOutfit[]>([]);
+  const [visibleSavedOutfitCount, setVisibleSavedOutfitCount] = useState(
+    GALLERY_INITIAL_VISIBLE
+  );
+  // Saved-outfit previews whose image failed to load (e.g. expired media) —
+  // the card stays, with a clear "preview expired" state instead of a broken img.
+  const [brokenSavedPreviewIds, setBrokenSavedPreviewIds] = useState<Set<string>>(
+    new Set()
+  );
   const [generatedImageUrl, setGeneratedImageUrl] = useState("");
   // Look ids whose image failed to load at runtime (expired/404/blocked) — used to
   // drop the card instead of showing a blank gray box with a broken-image glyph.
@@ -2223,6 +2272,18 @@ export default function Home() {
       ).map(migrateLegacyGenerationJob);
       if (active && savedGenerationJobs.length) setGenerationJobs(savedGenerationJobs);
 
+      // Saved Outfits (device cache — metadata only; cloud copy merges in for
+      // registered users via the account-sync effect).
+      try {
+        const cachedOutfits = window.localStorage.getItem("wardrobe-ai-saved-outfits");
+        if (active && cachedOutfits) {
+          const parsed = JSON.parse(cachedOutfits) as SavedOutfit[];
+          if (Array.isArray(parsed) && parsed.length) setSavedOutfits(parsed);
+        }
+      } catch {
+        /* ignore corrupt saved outfits cache */
+      }
+
       // Saved AI model presets (device cache; cloud copy merges in for
       // registered users via the account-sync effect).
       try {
@@ -2293,12 +2354,26 @@ export default function Home() {
 
   useEffect(() => {
     if (userIsPaid) return;
+    // CRITICAL: never prune a registered user's closet before the plan has
+    // actually resolved — a premium account briefly reads as "free" while
+    // entitlements load, and pruning then (especially the cloud rows) is how
+    // premium closets lost clothing.
+    if (isRegistered && (!planResolved || !entitlementsResolved)) return;
     const activeItems = expireFreeTemporaryClosetItems(planUser, closetItems);
     if (activeItems.length !== closetItems.length) {
       setClosetItems(activeItems);
       setClosetMessage("Temporary free closet items expired after the daily reset.");
-      // Drop now-expired items from the current outfit + selection too.
+      // Drop now-expired items from the current outfit + selection too, and —
+      // for a confirmed-free registered user — from the account copy, so they
+      // don't reappear from the cloud on the next login.
       const activeIds = new Set(activeItems.map((item) => item.id));
+      const droppedItems = closetItems.filter((item) => !activeIds.has(item.id));
+      if (authUser && droppedItems.length) {
+        void deleteCloudClosetItems(
+          authUser.id,
+          droppedItems.map((item) => ({ id: item.id, storagePath: item.storagePath }))
+        );
+      }
       setOutfit((current) => {
         const next: Record<string, OutfitItem> = {};
         let changed = false;
@@ -2310,7 +2385,26 @@ export default function Home() {
       });
       setSelectedClosetItemIds((current) => current.filter((id) => activeIds.has(id)));
     }
-  }, [accountEmail, closetItems, userIsPaid]);
+  }, [accountEmail, closetItems, userIsPaid, isRegistered, planResolved, entitlementsResolved, authUser]);
+
+  // Premium closets are permanent: once the plan resolves to paid, clear any
+  // temporary/expiry flags left over from uploads made before entitlements
+  // resolved (or before an upgrade). The closet push then clears expires_at on
+  // the account rows so no device ever drops these items again.
+  useEffect(() => {
+    if (!userIsPaid || !planResolved || !entitlementsResolved) return;
+    if (!closetItems.some((item) => item.temporary || item.expiresAt)) return;
+    const timer = setTimeout(() => {
+      setClosetItems((current) =>
+        current.map((item) =>
+          item.temporary || item.expiresAt
+            ? { ...item, temporary: false, expiresAt: undefined }
+            : item
+        )
+      );
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [userIsPaid, planResolved, entitlementsResolved, closetItems]);
 
   useEffect(() => {
     // Persist the 2D gallery ONLY for registered users. Guest previews stay in
@@ -2386,6 +2480,13 @@ export default function Home() {
     const models = aiModels;
     queueCloudPush("ai-models", () => void pushAIModelsToCloud(userId, models));
   }, [aiModels, authUser, queueCloudPush]);
+
+  useEffect(() => {
+    if (!hydratedRef.current || !cloudSyncedRef.current || !authUser) return;
+    const userId = authUser.id;
+    const outfits = savedOutfits;
+    queueCloudPush("saved-outfits", () => void pushSavedOutfitsToCloud(userId, outfits));
+  }, [savedOutfits, authUser, queueCloudPush]);
 
   useEffect(() => {
     if (!hydratedRef.current || !cloudSyncedRef.current || !authUser) return;
@@ -2507,6 +2608,18 @@ export default function Home() {
       console.error("[wardrobe] failed to persist AI models", error);
     }
   }, [aiModels]);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    try {
+      window.localStorage.setItem(
+        "wardrobe-ai-saved-outfits",
+        JSON.stringify(savedOutfits)
+      );
+    } catch (error) {
+      console.error("[wardrobe] failed to persist saved outfits", error);
+    }
+  }, [savedOutfits]);
 
   useEffect(() => {
     if (!hydratedRef.current) return;
@@ -2669,19 +2782,29 @@ export default function Home() {
       }
       if (!active) return;
 
-      const [cloudCloset, cloudState, cloudLooks, cloudJobs, cloudModels] = await Promise.all([
-        fetchCloudClosetItems(user.id),
-        fetchCloudUserState<Profile, ModelPreferences, Record<string, OutfitItem>>(user.id),
-        fetchCloudLooks<Generated2DLook>(user.id),
-        fetchCloud3DJobs<ThreeDJob>(user.id),
-        fetchCloudAIModels<AIModelPreset>(user.id),
-      ]);
+      const [cloudCloset, cloudState, cloudLooks, cloudJobs, cloudModels, cloudOutfits] =
+        await Promise.all([
+          fetchCloudClosetItems(user.id),
+          fetchCloudUserState<Profile, ModelPreferences, Record<string, OutfitItem>>(user.id),
+          fetchCloudLooks<Generated2DLook>(user.id),
+          fetchCloud3DJobs<ThreeDJob>(user.id),
+          fetchCloudAIModels<AIModelPreset>(user.id),
+          fetchCloudSavedOutfits<SavedOutfit>(user.id),
+        ]);
       if (!active) return;
 
       if (cloudModels?.length) {
         setAIModels((local) => {
           const cloudIds = new Set(cloudModels.map((model) => model.id));
           return [...cloudModels, ...local.filter((model) => !cloudIds.has(model.id))];
+        });
+      }
+      if (cloudOutfits?.length) {
+        setSavedOutfits((local) => {
+          const cloudIds = new Set(cloudOutfits.map((outfit) => outfit.id));
+          return [...cloudOutfits, ...local.filter((outfit) => !cloudIds.has(outfit.id))].sort(
+            byCreatedAtDesc
+          );
         });
       }
 
@@ -3253,6 +3376,8 @@ export default function Home() {
         tryOnTaskId: payload.taskId,
         categorySupport: payload.meta?.categorySupport,
         styleGuidance: buildSupportingItemNotes(outfit) || undefined,
+        modelId: activeAIModel?.id,
+        modelName: activeAIModel?.name,
       };
       setGeneratedLooks((current) => [look, ...current]);
       record2DGeneration(planUser);
@@ -3999,6 +4124,121 @@ export default function Home() {
     });
   }
 
+  // ----- Saved Outfits (premium compositions) ---------------------------------
+
+  function savedOutfitForLook(lookId: string): SavedOutfit | undefined {
+    return savedOutfits.find((outfit) => outfit.source2DResultId === lookId);
+  }
+
+  /**
+   * Save the full composition behind a generated look. Premium-only: guests
+   * get the create-account flow, free registered users get the upgrade modal.
+   * Duplicate saves of the same look are blocked (button shows "Saved").
+   */
+  function saveOutfitFromLook(look: Generated2DLook) {
+    if (isGuest) {
+      showToast("Create an account to save outfits.", { type: "info" });
+      setAuthInitialMode("register");
+      setShowProfile(true);
+      return;
+    }
+    if (!userIsPaid) {
+      openUpgradeModal("saved_outfits");
+      return;
+    }
+    if (savedOutfitForLook(look.id)) {
+      showToast("This outfit is already saved", { type: "info" });
+      return;
+    }
+    const created = new Date();
+    const record: SavedOutfit = {
+      id:
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `outfit-${Date.now()}`,
+      name: `Outfit from ${created.toLocaleDateString()}`,
+      createdAt: created.toISOString(),
+      previewImageUrl: isRenderableImageUrl(look.imageUrl) ? look.imageUrl : "",
+      source2DResultId: look.id,
+      styleNotes: look.notes || undefined,
+      finalPrompt: look.prompt,
+      provider: look.provider,
+      modelId: look.modelId,
+      modelName:
+        look.modelName ||
+        (look.modelId
+          ? [...defaultAIModels, ...aiModels].find((m) => m.id === look.modelId)?.name
+          : undefined),
+      modelIdentity: look.identity,
+      items: Object.values(look.outfit || {})
+        .filter((item) => item?.id)
+        .map((item) => ({ id: item.id, category: item.category, name: item.name })),
+    };
+    setSavedOutfits((current) => [record, ...current]);
+    showToast("Outfit saved", {
+      subtext: "Find it in Saved Outfits with its items, model, and notes.",
+    });
+  }
+
+  /** Rebuild a look-shaped object from a saved outfit (for preview / 3D). */
+  function savedOutfitToLook(saved: SavedOutfit): Generated2DLook {
+    const restoredOutfit: Record<string, OutfitItem> = {};
+    for (const ref of saved.items) {
+      const item = visibleClosetItems.find((candidate) => candidate.id === ref.id);
+      if (item) restoredOutfit[item.category] = item;
+    }
+    return {
+      id: saved.source2DResultId || saved.id,
+      createdAt: saved.createdAt,
+      imageUrl: saved.previewImageUrl,
+      mode: "Saved outfit",
+      notes: saved.styleNotes || "",
+      outfit: restoredOutfit,
+      provider: saved.provider,
+      identity: saved.modelIdentity,
+      prompt: saved.finalPrompt,
+      modelId: saved.modelId,
+      modelName: saved.modelName,
+    };
+  }
+
+  /**
+   * Load a saved outfit back into the studio: closet selections, style notes,
+   * and the AI model used. Missing closet items load what's available with a
+   * clear warning.
+   */
+  function applySavedOutfit(saved: SavedOutfit) {
+    const restored: Record<string, OutfitItem> = {};
+    let missing = 0;
+    for (const ref of saved.items) {
+      const item = visibleClosetItems.find((candidate) => candidate.id === ref.id);
+      if (item) restored[item.category] = item;
+      else missing += 1;
+    }
+    setOutfit(restored);
+    if (saved.styleNotes) setClothingNotes(saved.styleNotes.slice(0, userInputCharLimit));
+    const modelStillExists =
+      saved.modelId &&
+      [...defaultAIModels, ...aiModels].some((model) => model.id === saved.modelId);
+    setActiveAIModelId(modelStillExists ? (saved.modelId as string) : "");
+    if (!FASHN_STUDIO_PAGES.includes(activePage)) setActivePage("product");
+    if (missing > 0) {
+      showToast("Outfit loaded", {
+        subtext: "Some items from this saved outfit are no longer available.",
+        type: "info",
+      });
+    } else {
+      showToast("Outfit loaded", {
+        subtext: "Closet items, model, and style notes restored.",
+      });
+    }
+  }
+
+  function deleteSavedOutfit(outfitId: string) {
+    setSavedOutfits((current) => current.filter((outfit) => outfit.id !== outfitId));
+    if (authUser) void deleteCloudSavedOutfit(authUser.id, outfitId);
+  }
+
   // ----- Shared studio building blocks (plain JSX helpers, no remounting) ----
 
   /** Model picker used by Try-On and Product-to-Model: profile defaults, the
@@ -4169,6 +4409,206 @@ export default function Home() {
     );
   }
 
+  /** Premium Saved Outfits section, rendered inside the Try-On and Product
+      studios. Guests see the create-account state, free registered users a
+      polished locked state, premium users their saved compositions. */
+  function renderSavedOutfitsSection() {
+    const visibleSaved = savedOutfits.slice(0, visibleSavedOutfitCount);
+    return (
+      <div className="rounded-3xl border border-zinc-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-black uppercase tracking-[0.24em] text-zinc-500">
+              Saved Outfits
+              <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-emerald-800">
+                Premium
+              </span>
+            </p>
+            <h2 className="font-display mt-1 text-2xl font-black tracking-tight">
+              Your saved compositions
+            </h2>
+          </div>
+          {userIsPaid && savedOutfits.length > 0 && (
+            <p className="text-xs font-semibold text-zinc-500">
+              Outfits keep their items, model, and notes — even after previews expire.
+            </p>
+          )}
+        </div>
+
+        {isGuest ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-6 text-center">
+            <Bookmark className="mx-auto text-emerald-700" size={22} />
+            <p className="mt-2 text-sm font-black">Create an account to save outfits.</p>
+            <button
+              className="mt-3 rounded-xl bg-zinc-950 px-4 py-2.5 text-sm font-black text-white transition active:translate-y-px"
+              onClick={() => {
+                setAuthInitialMode("register");
+                setShowProfile(true);
+              }}
+              type="button"
+            >
+              Create free account
+            </button>
+          </div>
+        ) : !userIsPaid ? (
+          <div className="mt-4 rounded-2xl border border-emerald-200 bg-[#f3faf5] p-6 text-center">
+            <Bookmark className="mx-auto text-emerald-700" size={22} />
+            <p className="mt-2 text-sm font-black">Saved Outfits is a Premium feature.</p>
+            <p className="mx-auto mt-1 max-w-md text-sm font-semibold leading-6 text-zinc-600">
+              Save generated looks with the exact closet items, model settings, and style
+              notes used to create them.
+            </p>
+            <button
+              className="button-sheen mt-3 rounded-xl bg-zinc-950 px-4 py-2.5 text-sm font-black text-white transition active:translate-y-px"
+              onClick={() => openUpgradeModal("saved_outfits")}
+              type="button"
+            >
+              Upgrade to Premium
+            </button>
+          </div>
+        ) : savedOutfits.length === 0 ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-[#f7faf6] p-6 text-center">
+            <Bookmark className="mx-auto text-emerald-700" size={22} />
+            <p className="mt-2 text-sm font-black">No saved outfits yet.</p>
+            <p className="mx-auto mt-1 max-w-md text-sm font-semibold leading-6 text-zinc-500">
+              Generate a look, then tap “Save Outfit” to keep its closet items, model,
+              and style notes together.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {visibleSaved.map((saved) => {
+                const previewOk =
+                  isRenderableImageUrl(saved.previewImageUrl) &&
+                  !brokenSavedPreviewIds.has(saved.id);
+                return (
+                  <article
+                    key={saved.id}
+                    className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#f7faf6]"
+                  >
+                    {previewOk ? (
+                      <img
+                        src={saved.previewImageUrl}
+                        alt={saved.name}
+                        className="aspect-[4/5] w-full object-cover"
+                        onError={() =>
+                          setBrokenSavedPreviewIds((prev) => {
+                            const next = new Set(prev);
+                            next.add(saved.id);
+                            return next;
+                          })
+                        }
+                      />
+                    ) : (
+                      <div className="grid aspect-[4/5] w-full place-items-center bg-zinc-950 px-4 text-center">
+                        <div>
+                          <Bookmark className="mx-auto text-emerald-400" size={22} />
+                          <p className="mt-2 text-sm font-black text-white">
+                            Preview expired
+                          </p>
+                          <p className="mt-1 text-xs font-semibold text-white/60">
+                            Outfit items are still saved — use it to regenerate.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                    <div className="space-y-3 p-4">
+                      <div>
+                        <p className="text-sm font-black">{saved.name}</p>
+                        <p className="text-xs font-bold text-zinc-500">
+                          Model: {saved.modelName || "Profile defaults"} ·{" "}
+                          {new Date(saved.createdAt).toLocaleDateString()}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {saved.items.length ? (
+                            saved.items.map((ref) => (
+                              <span
+                                key={ref.id}
+                                className="rounded-full bg-white px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-zinc-600"
+                              >
+                                {ref.category}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-[11px] font-bold text-zinc-400">
+                              No closet items recorded
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        className="w-full rounded-xl bg-zinc-950 px-4 py-2.5 text-sm font-black text-white transition hover:bg-zinc-800 active:translate-y-px"
+                        onClick={() => applySavedOutfit(saved)}
+                        type="button"
+                      >
+                        Use Outfit
+                      </button>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px disabled:opacity-50"
+                          disabled={!previewOk}
+                          onClick={() => openLookPreview(savedOutfitToLook(saved))}
+                          type="button"
+                        >
+                          <Eye size={14} />
+                          View 2D Model
+                        </button>
+                        <button
+                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px disabled:opacity-50"
+                          disabled={!previewOk}
+                          onClick={() =>
+                            void shareAsset({
+                              id: saved.source2DResultId || saved.id,
+                              kind: "2d",
+                              imageUrl: saved.previewImageUrl,
+                            })
+                          }
+                          type="button"
+                        >
+                          <Share2 size={14} />
+                          Share
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black transition active:translate-y-px disabled:opacity-50"
+                          disabled={!previewOk || isGenerating3D}
+                          onClick={() => void generate3DModel(savedOutfitToLook(saved))}
+                          type="button"
+                        >
+                          <Box size={14} />
+                          Generate 3D
+                        </button>
+                        <button
+                          className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-black text-red-700 transition active:translate-y-px"
+                          onClick={() => deleteSavedOutfit(saved.id)}
+                          type="button"
+                        >
+                          <Trash2 size={14} />
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            <GalleryExpandControls
+              label="saved outfits"
+              total={savedOutfits.length}
+              visibleCount={visibleSaved.length}
+              onShowMore={() =>
+                setVisibleSavedOutfitCount((current) => current + GALLERY_SHOW_MORE_BATCH)
+              }
+              onShowLess={() => setVisibleSavedOutfitCount(GALLERY_INITIAL_VISIBLE)}
+            />
+          </>
+        )}
+      </div>
+    );
+  }
+
   function renderStatusBadge(status: ThreeDJob["status"]) {
     const labelMap: Record<ThreeDJob["status"], string> = {
       completed: "Ready",
@@ -4218,6 +4658,23 @@ export default function Home() {
               kind: "2d",
               imageUrl: imagePreview.imageUrl,
             })
+          }
+          onSaveOutfit={
+            imagePreview.look
+              ? () => {
+                  const sourceLook = imagePreview.look;
+                  if (!sourceLook) return;
+                  // Close first so the upgrade modal / account gate that the
+                  // save may open is immediately visible underneath.
+                  if (!userIsPaid || isGuest) setImagePreview(null);
+                  saveOutfitFromLook(sourceLook);
+                }
+              : undefined
+          }
+          saveOutfitLabel={
+            imagePreview.look && savedOutfitForLook(imagePreview.look.id)
+              ? "Saved ✓"
+              : "Save Outfit"
           }
           onGenerate3D={
             imagePreview.look
@@ -4853,6 +5310,18 @@ export default function Home() {
                             </button>
                           </div>
                           <button
+                            className={`inline-flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-black transition active:translate-y-px ${
+                              savedOutfitForLook(look.id)
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                : "border-zinc-200 bg-white hover:border-zinc-300"
+                            }`}
+                            onClick={() => saveOutfitFromLook(look)}
+                            type="button"
+                          >
+                            <Bookmark size={14} />
+                            {savedOutfitForLook(look.id) ? "Saved ✓" : "Save Outfit"}
+                          </button>
+                          <button
                             className="w-full rounded-xl bg-zinc-950 px-4 py-3 text-sm font-black text-white transition hover:bg-zinc-800 active:translate-y-px"
                             disabled={isGenerating3D}
                             onClick={() => void generate3DModel(look)}
@@ -4884,6 +5353,8 @@ export default function Home() {
                   </div>
                 )}
               </div>
+
+              {renderSavedOutfitsSection()}
             </div>
 
             <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
