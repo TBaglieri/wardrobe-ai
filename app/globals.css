@@ -383,6 +383,47 @@ label:active {
   animation: center-toast-in 180ms ease-out;
 }
 
+/* Editorial display face for studio headlines + the wordmark. Falls back to
+   refined system serifs when the webfont is unavailable. */
+.font-display {
+  font-family: var(--font-display, "Fraunces"), "Iowan Old Style", Georgia,
+    "Times New Roman", serif;
+  letter-spacing: -0.01em;
+}
+
+/* Horizontally scrollable studio tab bar + closet strips: momentum scrolling
+   on iOS, thin scrollbar, never widens the page. */
+.studio-tabs {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(212 212 216) transparent;
+}
+.studio-tabs::-webkit-scrollbar {
+  height: 6px;
+}
+.studio-tabs::-webkit-scrollbar-thumb {
+  background: rgb(212 212 216);
+  border-radius: 9999px;
+}
+.studio-tabs::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Rotating "fit inspiration" lines on the AI Models page fade in on change. */
+@keyframes fit-rotation-in {
+  0% {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fit-rotation {
+  animation: fit-rotation-in 420ms ease-out;
+}
+
 /* Subtle horizontal scrollbar for the 3D job carousel (only that row scrolls
    sideways — never the page body). */
 .job-carousel {

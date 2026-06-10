@@ -357,6 +357,63 @@ async function pushResultRows(
   }
 }
 
+// ----- Saved AI model presets -------------------------------------------------
+
+const AI_MODELS_TABLE = "wardrobe_ai_models";
+
+/** Custom AI model presets saved to the account (newest first). */
+export async function fetchCloudAIModels<T>(userId: string): Promise<T[] | null> {
+  if (!isSupabaseConfigured) return null;
+  try {
+    const { data, error } = await supabase
+      .from(AI_MODELS_TABLE)
+      .select("id,model,created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return ((data || []) as Array<{ model: T }>).map((row) => row.model).filter(Boolean);
+  } catch (error) {
+    warn("fetchCloudAIModels", error);
+    return null;
+  }
+}
+
+export async function pushAIModelsToCloud<
+  T extends { id: string; createdAt?: string }
+>(userId: string, models: T[]): Promise<boolean> {
+  if (!isSupabaseConfigured || !models.length) return !models.length;
+  const rows = models.map((model) => ({
+    id: model.id,
+    user_id: userId,
+    model,
+    created_at: model.createdAt || new Date().toISOString(),
+  }));
+  try {
+    const { error } = await supabase
+      .from(AI_MODELS_TABLE)
+      .upsert(rows, { onConflict: "user_id,id" });
+    if (error) throw error;
+    return true;
+  } catch (error) {
+    warn("pushAIModelsToCloud", error);
+    return false;
+  }
+}
+
+export async function deleteCloudAIModel(userId: string, modelId: string): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  try {
+    const { error } = await supabase
+      .from(AI_MODELS_TABLE)
+      .delete()
+      .eq("user_id", userId)
+      .eq("id", modelId);
+    if (error) throw error;
+  } catch (error) {
+    warn("deleteCloudAIModel", error);
+  }
+}
+
 /** 2D looks that have not hit their 7-day expiry, newest first. */
 export function fetchCloudLooks<T>(userId: string): Promise<T[] | null> {
   return fetchResultRows<T>(LOOKS_TABLE, "look", userId);
