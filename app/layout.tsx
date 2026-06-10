@@ -3,6 +3,7 @@ import { Fraunces, IBM_Plex_Mono, Schibsted_Grotesk } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { getSiteUrl } from "@/lib/share-link";
+import { ThemeProvider } from "@/app/components/theme";
 
 // ATELIER type system — three voices:
 //   Fraunces          → editorial luxury serif (headlines, wordmark, big numerals)
@@ -53,10 +54,20 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`h-full antialiased ${fraunces.variable} ${schibsted.variable} ${plexMono.variable}`}
     >
       <body className="min-h-full flex flex-col">
-        {children}
+        {/* No-flash theme boot: resolve the stored preference (auto = dark
+            7 PM–7 AM, local time) and set the html class BEFORE first paint.
+            Mirrors components/theme.tsx — keep the two in sync. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              '(function(){try{var p=localStorage.getItem("wardrobe-ai-theme");var h=new Date().getHours();var a=(h>=19||h<7)?"dark":"light";var r=(p==="light"||p==="dark")?p:a;document.documentElement.classList.toggle("theme-light",r==="light");var m=document.querySelector(\'meta[name="theme-color"]\');if(m)m.setAttribute("content",r==="light"?"#f1ecdf":"#0c0c10");}catch(e){}})();',
+          }}
+        />
+        <ThemeProvider>{children}</ThemeProvider>
         <Script
           type="module"
           src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"

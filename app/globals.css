@@ -37,8 +37,72 @@
   --danger: #ff6457;
   --warn: #ffc65c;
 
+  /* Derived surfaces + shadows (overridden per theme) */
+  --well-bg: rgba(11, 11, 14, 0.55);
+  --glass-bg: rgba(11, 11, 14, 0.78);
+  --glass-bg-blur: rgba(11, 11, 14, 0.6);
+  --rail-bg: rgba(17, 16, 22, 0.82);
+  --rail-bg-blur: rgba(17, 16, 22, 0.62);
+  --field-bg: rgba(11, 11, 14, 0.6);
+  --field-bg-focus: rgba(11, 11, 14, 0.85);
+  --scroll-thumb: rgba(242, 238, 227, 0.22);
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-modal: 0 30px 70px rgba(0, 0, 0, 0.6);
+  --shadow-canvas: 0 30px 80px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(242, 238, 227, 0.08);
+  --shadow-btn-gold: 0 10px 34px rgba(227, 200, 144, 0.18);
+  --shadow-btn-gold-active: 0 4px 14px rgba(227, 200, 144, 0.12);
+  --shadow-glow-gold: 0 0 44px rgba(227, 200, 144, 0.14);
+  --shadow-glow-lav: 0 0 44px rgba(170, 164, 217, 0.14);
+
   --background: var(--ink);
   --foreground: var(--bone);
+}
+
+/* ============================================================================
+   DAYLIGHT ATELIER — the light theme. The same luxury fitting-room language
+   in warm ivory / pearl / stone with deep-charcoal type and deepened
+   champagne + lavender accents (re-tuned for contrast on ivory, not just
+   inverted). Applied via a `theme-light` class on <html> set by the
+   ThemeProvider and the no-flash boot script in app/layout.tsx.
+   ========================================================================== */
+.theme-light {
+  color-scheme: light;
+
+  --ink: #f1ecdf; /* page: warm ivory */
+  --ink-2: #f9f6ed; /* raised panel: pearl */
+  --ink-3: #fdfbf4; /* higher panel */
+  --ink-4: #e7e1d1; /* chips / inset surfaces */
+
+  --bone: #211e26; /* deep charcoal type */
+  --bone-60: rgba(33, 30, 38, 0.6);
+  --bone-40: rgba(33, 30, 38, 0.4);
+
+  --line: rgba(33, 30, 38, 0.13);
+  --line-strong: rgba(33, 30, 38, 0.26);
+
+  --gold: #9a7430; /* champagne, deepened for ivory contrast */
+  --gold-dim: rgba(154, 116, 48, 0.12);
+  --lav: #5f58ab; /* lavender, deepened */
+  --lav-dim: rgba(95, 88, 171, 0.1);
+
+  --danger: #bb3a2e;
+  --warn: #8a5f10;
+
+  --well-bg: rgba(255, 253, 246, 0.6);
+  --glass-bg: rgba(247, 243, 233, 0.88);
+  --glass-bg-blur: rgba(247, 243, 233, 0.72);
+  --rail-bg: rgba(250, 247, 239, 0.92);
+  --rail-bg-blur: rgba(250, 247, 239, 0.78);
+  --field-bg: rgba(255, 253, 246, 0.75);
+  --field-bg-focus: #fffdf6;
+  --scroll-thumb: rgba(33, 30, 38, 0.25);
+  --shadow-card: 0 8px 24px rgba(74, 63, 38, 0.14);
+  --shadow-modal: 0 30px 70px rgba(56, 47, 28, 0.22);
+  --shadow-canvas: 0 26px 60px rgba(74, 63, 38, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --shadow-btn-gold: 0 10px 30px rgba(154, 116, 48, 0.22);
+  --shadow-btn-gold-active: 0 4px 12px rgba(154, 116, 48, 0.16);
+  --shadow-glow-gold: 0 0 44px rgba(154, 116, 48, 0.14);
+  --shadow-glow-lav: 0 0 44px rgba(95, 88, 171, 0.12);
 }
 
 @theme inline {
@@ -66,6 +130,9 @@ html {
   text-size-adjust: 100%;
   color-scheme: dark;
   background: var(--ink);
+}
+html.theme-light {
+  color-scheme: light;
 }
 
 body {
@@ -189,8 +256,8 @@ textarea {
 .panel {
   background: linear-gradient(
     180deg,
-    rgba(242, 238, 227, 0.035),
-    rgba(242, 238, 227, 0.012) 38%,
+    color-mix(in srgb, var(--bone) 4%, transparent),
+    color-mix(in srgb, var(--bone) 1%, transparent) 38%,
     transparent
   );
   background-color: var(--ink-2);
@@ -200,19 +267,19 @@ textarea {
 
 /* Inset surface inside a panel (upload wells, inputs, list rows). */
 .well {
-  background-color: rgba(11, 11, 14, 0.55);
+  background-color: var(--well-bg);
   border: 1px solid var(--line);
   border-radius: 0.875rem;
 }
 
 /* Glass bar (header) */
 .glass-bar {
-  background: rgba(11, 11, 14, 0.78);
+  background: var(--glass-bg);
   border-bottom: 1px solid var(--line);
 }
 @supports (backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px)) {
   .glass-bar {
-    background: rgba(11, 11, 14, 0.6);
+    background: var(--glass-bg-blur);
     -webkit-backdrop-filter: blur(18px) saturate(1.3);
     backdrop-filter: blur(18px) saturate(1.3);
   }
@@ -247,19 +314,19 @@ textarea {
     transform 150ms ease,
     box-shadow 150ms ease,
     filter 150ms ease;
-  box-shadow: 0 10px 34px rgba(227, 200, 144, 0.18);
+  box-shadow: var(--shadow-btn-gold);
 }
 .btn-gold:hover {
   filter: brightness(1.06);
 }
 .btn-gold:not(:disabled):active {
   transform: translateY(2px) scale(0.99);
-  box-shadow: 0 4px 14px rgba(227, 200, 144, 0.12);
+  box-shadow: var(--shadow-btn-gold-active);
 }
 
 /* Secondary — bone hairline ghost. */
 .btn-ghost {
-  background: rgba(242, 238, 227, 0.04);
+  background: color-mix(in srgb, var(--bone) 4%, transparent);
   color: var(--bone);
   border: 1px solid var(--line);
   transition:
@@ -269,7 +336,7 @@ textarea {
 }
 .btn-ghost:hover {
   border-color: var(--line-strong);
-  background: rgba(242, 238, 227, 0.08);
+  background: color-mix(in srgb, var(--bone) 8%, transparent);
 }
 .btn-ghost:not(:disabled):active {
   transform: translateY(2px) scale(0.99);
@@ -339,7 +406,7 @@ textarea {
    -------------------------------------------------------------------------- */
 
 .field {
-  background: rgba(11, 11, 14, 0.6);
+  background: var(--field-bg);
   border: 1px solid var(--line);
   border-radius: 0.75rem;
   color: var(--bone);
@@ -353,7 +420,7 @@ textarea {
 .field:focus {
   outline: none;
   border-color: var(--gold);
-  background: rgba(11, 11, 14, 0.85);
+  background: var(--field-bg-focus);
 }
 select.field {
   -webkit-appearance: none;
@@ -443,7 +510,7 @@ select.field-paper {
   background: linear-gradient(
     100deg,
     transparent 20%,
-    rgba(242, 238, 227, 0.08) 50%,
+    color-mix(in srgb, var(--bone) 9%, transparent) 50%,
     transparent 80%
   );
   animation: shimmer-x 1.8s ease-in-out infinite;
@@ -462,9 +529,9 @@ select.field-paper {
   background: linear-gradient(
     180deg,
     transparent 0%,
-    rgba(170, 164, 217, 0.14) 46%,
-    rgba(170, 164, 217, 0.45) 50%,
-    rgba(170, 164, 217, 0.14) 54%,
+    color-mix(in srgb, var(--lav) 16%, transparent) 46%,
+    color-mix(in srgb, var(--lav) 48%, transparent) 50%,
+    color-mix(in srgb, var(--lav) 16%, transparent) 54%,
     transparent 100%
   );
   mix-blend-mode: screen;
@@ -517,8 +584,8 @@ select.field-paper {
 
 .studio-grid {
   background-image:
-    linear-gradient(rgba(242, 238, 227, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(242, 238, 227, 0.06) 1px, transparent 1px);
+    linear-gradient(color-mix(in srgb, var(--bone) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--bone) 7%, transparent) 1px, transparent 1px);
   background-size: 32px 32px;
   mask-image: linear-gradient(
     to bottom,
@@ -532,8 +599,8 @@ select.field-paper {
 .sketchfab-stage {
   background:
     var(--model-thumbnail),
-    radial-gradient(circle at 50% 22%, rgba(170, 164, 217, 0.12), transparent 30%),
-    radial-gradient(circle at 50% 78%, rgba(242, 238, 227, 0.07), transparent 26%),
+    radial-gradient(circle at 50% 22%, color-mix(in srgb, var(--lav) 12%, transparent), transparent 30%),
+    radial-gradient(circle at 50% 78%, color-mix(in srgb, var(--bone) 7%, transparent), transparent 26%),
     transparent;
   background-position: center, center, center, center;
   background-repeat: no-repeat;
@@ -551,13 +618,13 @@ select.field-paper {
 .studio-tabs {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  scrollbar-color: rgba(242, 238, 227, 0.22) transparent;
+  scrollbar-color: var(--scroll-thumb) transparent;
 }
 .studio-tabs::-webkit-scrollbar {
   height: 5px;
 }
 .studio-tabs::-webkit-scrollbar-thumb {
-  background: rgba(242, 238, 227, 0.22);
+  background: var(--scroll-thumb);
   border-radius: 9999px;
 }
 .studio-tabs::-webkit-scrollbar-track {
@@ -566,13 +633,13 @@ select.field-paper {
 
 .job-carousel {
   scrollbar-width: thin;
-  scrollbar-color: rgba(242, 238, 227, 0.22) transparent;
+  scrollbar-color: var(--scroll-thumb) transparent;
 }
 .job-carousel::-webkit-scrollbar {
   height: 7px;
 }
 .job-carousel::-webkit-scrollbar-thumb {
-  background: rgba(242, 238, 227, 0.22);
+  background: var(--scroll-thumb);
   border-radius: 9999px;
 }
 .job-carousel::-webkit-scrollbar-track {
@@ -615,15 +682,13 @@ select.field-paper {
 .canvas-frame {
   position: relative;
   background:
-    radial-gradient(120% 80% at 50% 0%, rgba(170, 164, 217, 0.06), transparent 55%),
-    radial-gradient(110% 90% at 50% 110%, rgba(227, 200, 144, 0.05), transparent 55%),
-    linear-gradient(180deg, rgba(242, 238, 227, 0.04), transparent 40%),
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--lav) 7%, transparent), transparent 55%),
+    radial-gradient(110% 90% at 50% 110%, color-mix(in srgb, var(--gold) 6%, transparent), transparent 55%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bone) 4%, transparent), transparent 40%),
     var(--ink-2);
   border: 1px solid var(--line);
   border-radius: 1.5rem;
-  box-shadow:
-    0 30px 80px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(242, 238, 227, 0.08);
+  box-shadow: var(--shadow-canvas);
 }
 
 /* Floor line inside the canvas — grounds the model like a runway plinth. */
@@ -641,18 +706,18 @@ select.field-paper {
   inset-inline: 18%;
   top: 2px;
   height: 38px;
-  background: radial-gradient(60% 100% at 50% 0%, rgba(227, 200, 144, 0.09), transparent 70%);
+  background: radial-gradient(60% 100% at 50% 0%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 70%);
   pointer-events: none;
 }
 
 /* Floating glass rail (desktop mode switcher + mobile bottom dock). */
 .rail-glass {
-  background: rgba(17, 16, 22, 0.82);
+  background: var(--rail-bg);
   border: 1px solid var(--line);
 }
 @supports (backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px)) {
   .rail-glass {
-    background: rgba(17, 16, 22, 0.62);
+    background: var(--rail-bg-blur);
     -webkit-backdrop-filter: blur(20px) saturate(1.4);
     backdrop-filter: blur(20px) saturate(1.4);
   }
@@ -660,24 +725,24 @@ select.field-paper {
 
 /* Soft accent glows for floating elements. */
 .glow-gold {
-  box-shadow: 0 0 44px rgba(227, 200, 144, 0.14);
+  box-shadow: var(--shadow-glow-gold);
 }
 .glow-lav {
-  box-shadow: 0 0 44px rgba(170, 164, 217, 0.14);
+  box-shadow: var(--shadow-glow-lav);
 }
 
 /* Lavender secondary button — AI/process actions. */
 .btn-lav {
   background: var(--lav-dim);
   color: var(--lav);
-  border: 1px solid rgba(170, 164, 217, 0.4);
+  border: 1px solid color-mix(in srgb, var(--lav) 40%, transparent);
   transition:
     transform 150ms ease,
     background-color 150ms ease,
     border-color 150ms ease;
 }
 .btn-lav:hover {
-  background: rgba(170, 164, 217, 0.22);
+  background: color-mix(in srgb, var(--lav) 22%, transparent);
 }
 .btn-lav:not(:disabled):active {
   transform: translateY(2px) scale(0.99);
@@ -686,18 +751,44 @@ select.field-paper {
 /* Wardrobe rail hanger slot — dashed garment bays in the left drawer. */
 .hanger-slot {
   background:
-    linear-gradient(180deg, rgba(242, 238, 227, 0.02), transparent),
-    rgba(11, 11, 14, 0.45);
-  border: 1px dashed rgba(242, 238, 227, 0.16);
+    linear-gradient(180deg, color-mix(in srgb, var(--bone) 2%, transparent), transparent),
+    var(--well-bg);
+  border: 1px dashed color-mix(in srgb, var(--bone) 18%, transparent);
   border-radius: 0.875rem;
   transition: border-color 160ms ease, background-color 160ms ease;
 }
 .hanger-slot:hover {
-  border-color: rgba(227, 200, 144, 0.45);
+  border-color: color-mix(in srgb, var(--gold) 45%, transparent);
 }
 .hanger-slot.filled {
   border-style: solid;
   border-color: var(--line);
+}
+
+/* Daylight Atelier structural overrides */
+.theme-light .atelier-stagelight {
+  background:
+    radial-gradient(
+      1100px 700px at 18% -10%,
+      rgba(154, 116, 48, 0.07),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 600px at 88% 112%,
+      rgba(95, 88, 171, 0.07),
+      transparent 55%
+    ),
+    radial-gradient(
+      1600px 1100px at 50% 50%,
+      transparent 62%,
+      rgba(74, 63, 38, 0.1) 100%
+    );
+}
+.theme-light .atelier-grain {
+  opacity: 0.035;
+}
+.theme-light select.field {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23211e26' stroke-opacity='.55' stroke-width='1.6'/%3E%3C/svg%3E");
 }
 
 } /* end @layer components */

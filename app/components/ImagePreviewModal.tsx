@@ -84,7 +84,7 @@ export function ImagePreviewModal({
       onClick={onClose}
     >
       <motion.div
-        className="flex max-h-[90dvh] w-full max-w-[min(90vw,860px)] flex-col overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-ink-2 shadow-2xl shadow-black/70"
+        className="flex max-h-[90dvh] w-full max-w-[min(90vw,860px)] flex-col overflow-hidden rounded-2xl border border-[var(--line-strong)] bg-ink-2 shadow-[var(--shadow-modal)]"
         initial={{ opacity: 0, y: reduced ? 0 : 14, scale: reduced ? 1 : 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={

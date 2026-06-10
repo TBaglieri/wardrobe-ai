@@ -54,7 +54,7 @@ export function CenterToast({
       role="status"
       className="pointer-events-none fixed inset-0 z-[120] flex items-center justify-center p-4"
     >
-      <div className="center-toast pointer-events-auto flex max-w-[90vw] items-center gap-3 rounded-2xl border border-[var(--line-strong)] bg-ink-3/95 px-5 py-4 shadow-2xl shadow-black/60 backdrop-blur-md">
+      <div className="center-toast pointer-events-auto flex max-w-[90vw] items-center gap-3 rounded-2xl border border-[var(--line-strong)] bg-ink-3/95 px-5 py-4 shadow-[var(--shadow-modal)] backdrop-blur-md">
         <span
           className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${accent}`}
         >

@@ -71,7 +71,7 @@ export default async function SharePreviewPage({
     <main className="relative flex min-h-screen items-center justify-center bg-ink px-4 py-6 text-bone sm:px-6 lg:py-10">
       <div className="atelier-stagelight" aria-hidden />
       <div className="atelier-grain" aria-hidden />
-      <section className="panel relative z-10 grid w-full max-w-6xl gap-6 overflow-hidden p-4 shadow-2xl shadow-black/60 sm:p-6 lg:grid-cols-[1.35fr_1fr] lg:gap-8 lg:p-8">
+      <section className="panel relative z-10 grid w-full max-w-6xl gap-6 overflow-hidden p-4 shadow-[var(--shadow-modal)] sm:p-6 lg:grid-cols-[1.35fr_1fr] lg:gap-8 lg:p-8">
         {/* Focal point: the generated model / look */}
         <div className="order-1 lg:order-none">
           <SharePreviewClient

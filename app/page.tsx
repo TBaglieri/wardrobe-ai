@@ -46,6 +46,7 @@ import {
   WorkspaceShell,
   type ModeDef,
 } from "@/app/components/atelier";
+import { ThemeSegmentedControl, ThemeToggle } from "@/app/components/theme";
 import { CenterToast, EMPTY_TOAST, type ToastState, type ToastType } from "@/app/components/CenterToast";
 import { ImagePreviewModal } from "@/app/components/ImagePreviewModal";
 import {
@@ -5153,7 +5154,7 @@ export default function Home() {
                 key={style}
                 className={`rounded-full px-3 py-1.5 text-xs font-bold transition active:translate-y-px ${
                   ghostStyle === style
-                    ? "bg-bone text-ink shadow-md shadow-black/30"
+                    ? "bg-bone text-ink shadow-[var(--shadow-card)]"
                     : "btn-ghost text-bone/70"
                 }`}
                 onClick={() => setGhostStyle(style)}
@@ -5238,7 +5239,7 @@ export default function Home() {
         <button
           className={`rounded-full px-3 py-1.5 text-xs font-bold transition active:translate-y-px ${
             !activeAIModelId
-              ? "bg-bone text-ink shadow-md shadow-black/30"
+              ? "bg-bone text-ink shadow-[var(--shadow-card)]"
               : "btn-ghost text-bone/70"
           }`}
           onClick={() => setActiveAIModelId("")}
@@ -5251,7 +5252,7 @@ export default function Home() {
             key={model.id}
             className={`rounded-full px-3 py-1.5 text-xs font-bold transition active:translate-y-px ${
               activeAIModelId === model.id
-                ? "bg-bone text-ink shadow-md shadow-black/30"
+                ? "bg-bone text-ink shadow-[var(--shadow-card)]"
                 : "btn-ghost text-bone/70"
             }`}
             onClick={() => setActiveAIModelId(model.id)}
@@ -6520,7 +6521,7 @@ export default function Home() {
               initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ type: "spring", stiffness: 380, damping: 32 }}
-              className="rounded-2xl border border-[var(--line-strong)] bg-ink-3/95 p-4 shadow-2xl shadow-black/60 backdrop-blur-md"
+              className="rounded-2xl border border-[var(--line-strong)] bg-ink-3/95 p-4 shadow-[var(--shadow-modal)] backdrop-blur-md"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -6590,6 +6591,9 @@ export default function Home() {
               >
                 {accountEmail}
               </button>
+              <span className="hidden sm:block">
+                <ThemeToggle />
+              </span>
               <button
                 aria-label="Settings"
                 className={`grid h-9 w-9 place-items-center rounded-full border transition active:translate-y-px ${
@@ -7931,6 +7935,19 @@ export default function Home() {
                 >
                   Change password / auth
                 </button>
+              </div>
+
+              <div className="panel p-5 sm:p-6">
+                <h2 className="font-display text-2xl italic tracking-tight text-bone">
+                  Appearance
+                </h2>
+                <p className="mt-2 text-sm font-medium leading-6 text-bone/50">
+                  Light is always light, Dark is always dark, and Auto follows your
+                  local time of day.
+                </p>
+                <div className="mt-4 max-w-md">
+                  <ThemeSegmentedControl />
+                </div>
               </div>
 
               <div className="panel p-5 sm:p-6">
