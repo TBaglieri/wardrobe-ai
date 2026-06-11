@@ -247,138 +247,162 @@ type AIModelPreset = {
   previewImageUrl?: string;
   /** Rotating outfit previews (tap the card to cycle). Style-matched per model. */
   outfits?: string[];
+  /** 2D look images aligned 1:1 with `outfits` — same person, outfit changes.
+      Static assets under /public/models, regenerable via
+      scripts/generate-default-models.mjs. */
+  outfitImages?: string[];
   details: ModelPreferences & { gender?: Profile["gender"] };
 };
 
 const defaultAIModels: AIModelPreset[] = [
   {
     id: "default-classic",
-    name: "The Classic",
-    tag: "Classic · Minimal · Refined",
+    name: "Amara",
+    tag: "The Classic",
     description:
-      "Clean studio presence and timeless tailoring — ideal for basic try-ons and ecommerce looks.",
+      "Elegant, timeless and quietly luxurious — the cleanest canvas for refined try-ons and ecommerce looks.",
     builtIn: true,
     accent: "from-stone-900 via-stone-600 to-stone-300",
     motif: "grid",
     outfits: [
-      "Elegant wool coat · white tee · tailored pants",
-      "Camel overcoat · fine knit · pleated trousers",
-      "Navy blazer · crisp shirt · straight slacks",
-      "Belted trench · turtleneck · cigarette pants",
-      "Charcoal suit · open collar · leather loafers",
+      "Camel wool coat · white top · tailored trousers",
+      "Navy blazer · fine knitwear · straight-leg pants",
+      "Black turtleneck · long ivory coat · leather loafers",
+    ],
+    outfitImages: [
+      "/models/default-classic-look1.webp",
+      "/models/default-classic-look2.webp",
+      "/models/default-classic-look3.webp",
     ],
     details: {
       ...defaultModelPreferences,
       gender: "Woman",
-      age: "29",
+      age: "28",
       bodyType: "balanced, elegant",
-      hairColor: "dark brown",
-      hairStyle: "low chignon",
-      styleAesthetic: "classic minimal refined studio portrait, timeless tailoring, neutral expression",
+      skinTone: "deep, rich brown",
+      hairColor: "black",
+      hairStyle: "natural coily hair in a sleek low bun",
+      styleAesthetic: "classic refined luxury studio portrait, timeless minimal tailoring",
     },
   },
   {
     id: "default-streetwear",
-    name: "Streetwear Muse",
-    tag: "Streetwear · Urban · Gen Z",
+    name: "Mei",
+    tag: "Streetwear Muse",
     description:
-      "Relaxed poses and oversized energy — built for casual, trendy and street-led outfits.",
+      "Youthful, layered and street-led — made for oversized fits, denim and trend-forward pieces.",
     builtIn: true,
     accent: "from-indigo-950 via-violet-800 to-fuchsia-500",
     motif: "diag",
     outfits: [
-      "Oversized hoodie · wide cargos · chunky sneakers",
-      "Denim jacket · baggy jeans · retro runners",
-      "Bomber jacket · track pants · classic sneakers",
-      "Graphic tee · carpenter pants · skate shoes",
-      "Puffer vest · stacked denim · high-top sneakers",
+      "Oversized hoodie · cargo pants · chunky sneakers",
+      "Denim jacket · graphic tee · baggy jeans",
+      "Bomber jacket · washed pants · retro sneakers",
+    ],
+    outfitImages: [
+      "/models/default-streetwear-look1.webp",
+      "/models/default-streetwear-look2.webp",
+      "/models/default-streetwear-look3.webp",
     ],
     details: {
       ...defaultModelPreferences,
       gender: "Woman",
-      age: "23",
-      bodyType: "relaxed, athletic",
+      age: "22",
+      bodyType: "relaxed, youthful",
+      skinTone: "light golden",
       hairColor: "black",
-      hairStyle: "loose braids",
-      styleAesthetic: "urban streetwear editorial, candid city backdrop, relaxed confident pose",
+      hairStyle: "choppy collarbone-length bob with wispy bangs",
+      styleAesthetic: "urban streetwear editorial, candid city daylight, relaxed confident pose",
     },
   },
   {
     id: "default-runway",
-    name: "Runway Edge",
-    tag: "High-fashion · Editorial",
+    name: "Arjun",
+    tag: "Runway Edge",
     description:
-      "Dramatic lines and fashion-week attitude — for bold, luxury and experimental pieces.",
+      "Sharp lines and fashion-week attitude — for bold tailoring, statement and avant-garde pieces.",
     builtIn: true,
     accent: "from-zinc-950 via-neutral-800 to-rose-900",
     motif: "beam",
     outfits: [
-      "Sharp black tailoring · sculpted shoulders · pointed boots",
-      "Long leather coat · slim trousers · sleek heels",
-      "Asymmetric dress · architectural draping",
-      "Structured blazer dress · opera gloves",
-      "Avant-garde layered set · statement silhouette",
+      "Structured black blazer · tailored dark trousers",
+      "Statement charcoal trench · monochrome base",
+      "Avant-garde layered look · asymmetric draping",
+    ],
+    outfitImages: [
+      "/models/default-runway-look1.webp",
+      "/models/default-runway-look2.webp",
+      "/models/default-runway-look3.webp",
     ],
     details: {
       ...defaultModelPreferences,
-      gender: "Woman",
+      gender: "Man",
       age: "26",
-      bodyType: "tall, statuesque",
+      bodyType: "tall, sculptural",
+      skinTone: "warm brown",
       hairColor: "jet black",
-      hairStyle: "slicked back",
+      hairStyle: "thick hair swept back",
       styleAesthetic: "high-fashion runway editorial, dramatic studio lighting, sharp silhouette",
     },
   },
   {
     id: "default-everyday",
-    name: "Everyday Fit",
-    tag: "Casual · Lifestyle",
+    name: "Mateo",
+    tag: "Everyday Fit",
     description:
-      "Natural light and true-to-life styling — the most realistic preview for daily closet pieces.",
+      "Friendly, natural and true to life — the most realistic preview for daily closet pieces.",
     builtIn: true,
     accent: "from-amber-950 via-orange-800 to-amber-400",
     motif: "dots",
     outfits: [
-      "Light-wash jeans · basic tee · white sneakers",
-      "Chinos · henley · canvas trainers",
-      "Mom jeans · cardigan · simple flats",
-      "Relaxed denim · flannel shirt · low-tops",
-      "Soft knit · straight jeans · everyday sneakers",
+      "Medium-wash jeans · basic tee · white sneakers",
+      "Crewneck · casual chinos · light jacket",
+      "Hoodie · relaxed denim · everyday shoes",
+    ],
+    outfitImages: [
+      "/models/default-everyday-look1.webp",
+      "/models/default-everyday-look2.webp",
+      "/models/default-everyday-look3.webp",
     ],
     details: {
       ...defaultModelPreferences,
       gender: "Man",
       age: "31",
       bodyType: "average, natural",
-      hairColor: "brown",
-      hairStyle: "short, casual",
-      styleAesthetic: "natural daylight lifestyle photo, realistic everyday casual styling",
+      skinTone: "warm tan",
+      hairColor: "dark brown",
+      hairStyle: "short curly hair with a neat fade",
+      styleAesthetic: "natural daylight lifestyle photo, realistic approachable everyday styling",
     },
   },
   {
     id: "default-athletic",
-    name: "Athletic Form",
-    tag: "Activewear · Sport",
+    name: "Layla",
+    tag: "Athletic Form",
     description:
-      "Defined athletic build in performance light — made for gymwear and active pieces.",
+      "Energetic, strong and performance-ready — built for gymwear and active pieces.",
     builtIn: true,
     accent: "from-cyan-950 via-teal-700 to-emerald-400",
     motif: "arc",
     outfits: [
-      "Fitted training top · joggers · performance trainers",
-      "Compression tee · running shorts · racing flats",
-      "Zip track jacket · leggings · gym shoes",
-      "Tank top · basketball shorts · high-tops",
-      "Performance hoodie · tapered sweats · trail runners",
+      "Performance top · tapered joggers · trainers",
+      "Training jacket · athletic shorts · runners",
+      "Quarter-zip · athletic pants · performance trainers",
+    ],
+    outfitImages: [
+      "/models/default-athletic-look1.webp",
+      "/models/default-athletic-look2.webp",
+      "/models/default-athletic-look3.webp",
     ],
     details: {
       ...defaultModelPreferences,
-      gender: "Man",
-      age: "27",
+      gender: "Woman",
+      age: "25",
       bodyType: "fit, athletic",
-      hairColor: "black",
-      hairStyle: "buzz cut",
-      styleAesthetic: "clean activewear campaign, bright performance lighting, athletic stance",
+      skinTone: "olive",
+      hairColor: "dark brown",
+      hairStyle: "long curly hair in a high ponytail",
+      styleAesthetic: "clean modern activewear campaign, bright performance lighting, athletic stance",
     },
   },
 ];
@@ -2001,6 +2025,9 @@ export default function Home() {
   const [fittingStep, setFittingStep] = useState(0);
   // Featured model cards: per-card rotating outfit index (tap to cycle).
   const [modelOutfitIndex, setModelOutfitIndex] = useState<Record<string, number>>({});
+  // Default-model look images that failed to load — those cards fall back to
+  // their motif placeholder art instead of ever showing a broken image.
+  const [failedModelImages, setFailedModelImages] = useState<Set<string>>(new Set());
   // Custom model preview generation (OpenAI) status + provider-config notice.
   const [isGeneratingModel, setIsGeneratingModel] = useState(false);
   const [modelGenNotice, setModelGenNotice] = useState("");
@@ -4491,18 +4518,15 @@ export default function Home() {
 
   // ----- AI Models: rotating outfits + custom preview generation -------------
 
-  /** Tap a featured card to restyle it — cycles to a different random outfit. */
+  /** Tap a featured card to cycle its looks — a predictable 1 → 2 → 3 → 1 loop
+      (the person stays the same; only the outfit changes). */
   function cycleModelOutfit(model: AIModelPreset) {
-    const outfits = model.outfits || [];
-    if (outfits.length < 2) return;
-    setModelOutfitIndex((current) => {
-      const previous = current[model.id] ?? 0;
-      let next = previous;
-      while (next === previous) {
-        next = Math.floor(Math.random() * outfits.length);
-      }
-      return { ...current, [model.id]: next };
-    });
+    const total = Math.max(model.outfitImages?.length || 0, model.outfits?.length || 0);
+    if (total < 2) return;
+    setModelOutfitIndex((current) => ({
+      ...current,
+      [model.id]: ((current[model.id] ?? 0) + 1) % total,
+    }));
   }
 
   /**
@@ -6894,6 +6918,14 @@ export default function Home() {
                     .map((piece) => piece.trim())
                     .filter(Boolean);
                   const isActiveModel = activeAIModelId === model.id;
+                  const lookTotal = Math.max(
+                    model.outfitImages?.length || 0,
+                    outfits.length,
+                    1
+                  );
+                  const lookSrc = model.outfitImages?.[outfitIdx];
+                  const lookImage =
+                    lookSrc && !failedModelImages.has(lookSrc) ? lookSrc : undefined;
                   return (
                     <Reveal key={model.id} index={index}>
                       <article
@@ -6910,32 +6942,58 @@ export default function Home() {
                           title="Tap to cycle outfit preview"
                           className="relative block w-full text-left"
                         >
-                          {model.previewImageUrl ? (
-                            <img
-                              src={model.previewImageUrl}
-                              alt={model.name}
-                              className="editorial-img aspect-[3/4] w-full object-cover"
-                            />
-                          ) : (
-                            <div
-                              className={`relative aspect-[3/4] w-full overflow-hidden bg-gradient-to-br ${model.accent}`}
-                            >
-                              <div
-                                className="absolute inset-0"
-                                style={motifStyle(model.motif)}
-                                aria-hidden
+                          <div className="relative aspect-[3/4] w-full overflow-hidden bg-ink">
+                            {lookImage ? (
+                              <AnimatePresence mode="wait" initial={false}>
+                                <motion.img
+                                  key={lookImage}
+                                  initial={{ opacity: 0, scale: 1.015 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  exit={{ opacity: 0 }}
+                                  transition={{ duration: 0.3, ease: "easeOut" }}
+                                  src={lookImage}
+                                  alt={`${model.name} — look ${outfitIdx + 1}`}
+                                  className="absolute inset-0 h-full w-full object-cover"
+                                  onError={() =>
+                                    setFailedModelImages((prev) => {
+                                      const next = new Set(prev);
+                                      next.add(lookSrc as string);
+                                      return next;
+                                    })
+                                  }
+                                />
+                              </AnimatePresence>
+                            ) : model.previewImageUrl ? (
+                              <img
+                                src={model.previewImageUrl}
+                                alt={model.name}
+                                className="editorial-img absolute inset-0 h-full w-full object-cover"
                               />
-                              <motion.span
-                                key={`${model.id}-glyph-${outfitIdx}`}
-                                initial={{ opacity: 0.5, scale: 0.94 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                transition={{ duration: 0.4, ease: "easeOut" }}
-                                className="font-display absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-1/2 text-7xl italic text-white/90"
+                            ) : (
+                              <div
+                                className={`absolute inset-0 overflow-hidden bg-gradient-to-br ${model.accent}`}
                               >
-                                {model.name.slice(0, 1)}
-                              </motion.span>
-                            </div>
-                          )}
+                                <div
+                                  className="absolute inset-0"
+                                  style={motifStyle(model.motif)}
+                                  aria-hidden
+                                />
+                                <motion.span
+                                  key={`${model.id}-glyph-${outfitIdx}`}
+                                  initial={{ opacity: 0.5, scale: 0.94 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  transition={{ duration: 0.4, ease: "easeOut" }}
+                                  className="font-display absolute left-1/2 top-[42%] -translate-x-1/2 -translate-y-1/2 text-7xl italic text-white/90"
+                                >
+                                  {model.name.slice(0, 1)}
+                                </motion.span>
+                              </div>
+                            )}
+                            {/* Look counter — same person, different outfit */}
+                            <span className="font-hud absolute bottom-2 right-2 rounded-full bg-ink/80 px-2 py-1 text-[8px] text-bone/85 backdrop-blur">
+                              Look {outfitIdx + 1} / {lookTotal}
+                            </span>
+                          </div>
                           <span className="font-hud absolute left-2 top-2 rounded-full bg-ink/75 px-2.5 py-1 text-[8px] text-gold backdrop-blur">
                             {model.tag}
                           </span>
@@ -6945,7 +7003,7 @@ export default function Home() {
                             </span>
                           )}
                           {pieces.length > 0 && (
-                            <div className="absolute inset-x-2 bottom-2">
+                            <div className="absolute inset-x-2 bottom-9">
                               <AnimatePresence mode="wait" initial={false}>
                                 <motion.div
                                   key={outfitIdx}
@@ -6978,7 +7036,7 @@ export default function Home() {
                             </p>
                           </div>
                           <p className="font-hud mt-auto text-[7px] text-bone/30">
-                            Look {outfitIdx + 1}/{outfits.length || 1}
+                            Tap the photo to preview looks
                           </p>
                           <button
                             className="btn-gold w-full rounded-xl px-3 py-2 text-xs font-bold"
