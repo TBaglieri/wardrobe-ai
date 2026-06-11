@@ -4518,15 +4518,20 @@ export default function Home() {
 
   // ----- AI Models: rotating outfits + custom preview generation -------------
 
-  /** Tap a featured card to cycle its looks — a predictable 1 → 2 → 3 → 1 loop
-      (the person stays the same; only the outfit changes). */
+  /** Tap a featured card to restyle it: each click rolls a random look
+      (~33% per look with 3 looks), re-rolling the current one so the change is
+      always visible. Same person — only the outfit changes. */
   function cycleModelOutfit(model: AIModelPreset) {
     const total = Math.max(model.outfitImages?.length || 0, model.outfits?.length || 0);
     if (total < 2) return;
-    setModelOutfitIndex((current) => ({
-      ...current,
-      [model.id]: ((current[model.id] ?? 0) + 1) % total,
-    }));
+    setModelOutfitIndex((current) => {
+      const previous = current[model.id] ?? 0;
+      let next = Math.floor(Math.random() * total);
+      while (next === previous) {
+        next = Math.floor(Math.random() * total);
+      }
+      return { ...current, [model.id]: next };
+    });
   }
 
   /**
