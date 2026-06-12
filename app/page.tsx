@@ -6949,25 +6949,38 @@ export default function Home() {
                         >
                           <div className="relative aspect-[3/4] w-full overflow-hidden bg-ink">
                             {lookImage ? (
-                              <AnimatePresence mode="wait" initial={false}>
-                                <motion.img
-                                  key={lookImage}
-                                  initial={{ opacity: 0, scale: 1.015 }}
-                                  animate={{ opacity: 1, scale: 1 }}
-                                  exit={{ opacity: 0 }}
-                                  transition={{ duration: 0.3, ease: "easeOut" }}
-                                  src={lookImage}
-                                  alt={`${model.name} — look ${outfitIdx + 1}`}
-                                  className="absolute inset-0 h-full w-full object-cover"
-                                  onError={() =>
-                                    setFailedModelImages((prev) => {
-                                      const next = new Set(prev);
-                                      next.add(lookSrc as string);
-                                      return next;
-                                    })
-                                  }
-                                />
-                              </AnimatePresence>
+                              // All looks stay mounted, stacked, and crossfade via
+                              // CSS opacity. Mount/unmount transitions (AnimatePresence
+                              // mode="wait") wedged on rapid taps, leaving the photo
+                              // stuck on a stale look while the counter advanced —
+                              // a pure-CSS fade can't desync, and pre-mounting means
+                              // every look swaps instantly with no load flash.
+                              (model.outfitImages || []).map(
+                                (src, lookIndex) =>
+                                  !failedModelImages.has(src) && (
+                                    <img
+                                      key={src}
+                                      src={src}
+                                      alt={
+                                        lookIndex === outfitIdx
+                                          ? `${model.name} — look ${lookIndex + 1}`
+                                          : ""
+                                      }
+                                      aria-hidden={lookIndex !== outfitIdx}
+                                      className="absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ease-out motion-reduce:transition-none"
+                                      style={{
+                                        opacity: lookIndex === outfitIdx ? 1 : 0,
+                                      }}
+                                      onError={() =>
+                                        setFailedModelImages((prev) => {
+                                          const next = new Set(prev);
+                                          next.add(src);
+                                          return next;
+                                        })
+                                      }
+                                    />
+                                  )
+                              )
                             ) : model.previewImageUrl ? (
                               <img
                                 src={model.previewImageUrl}
@@ -7009,25 +7022,24 @@ export default function Home() {
                           )}
                           {pieces.length > 0 && (
                             <div className="absolute inset-x-2 bottom-9">
-                              <AnimatePresence mode="wait" initial={false}>
-                                <motion.div
-                                  key={outfitIdx}
-                                  initial={{ opacity: 0, y: 8 }}
-                                  animate={{ opacity: 1, y: 0 }}
-                                  exit={{ opacity: 0, y: -8 }}
-                                  transition={{ duration: 0.24 }}
-                                  className="flex flex-wrap gap-1"
-                                >
-                                  {pieces.map((piece) => (
-                                    <span
-                                      key={piece}
-                                      className="font-hud rounded-full bg-ink/80 px-2 py-1 text-[7px] normal-case tracking-wide text-bone/85 backdrop-blur"
-                                    >
-                                      {piece}
-                                    </span>
-                                  ))}
-                                </motion.div>
-                              </AnimatePresence>
+                              {/* Keyed remount (no exit phase) — entrance-only motion
+                                  can never wedge under rapid taps. */}
+                              <motion.div
+                                key={outfitIdx}
+                                initial={{ opacity: 0, y: 8 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.24 }}
+                                className="flex flex-wrap gap-1"
+                              >
+                                {pieces.map((piece) => (
+                                  <span
+                                    key={piece}
+                                    className="font-hud rounded-full bg-ink/80 px-2 py-1 text-[7px] normal-case tracking-wide text-bone/85 backdrop-blur"
+                                  >
+                                    {piece}
+                                  </span>
+                                ))}
+                              </motion.div>
                             </div>
                           )}
                         </button>
