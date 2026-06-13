@@ -2028,7 +2028,7 @@ export default function Home() {
   // Default-model look images that failed to load — those cards fall back to
   // their motif placeholder art instead of ever showing a broken image.
   const [failedModelImages, setFailedModelImages] = useState<Set<string>>(new Set());
-  // Custom model preview generation (OpenAI) status + provider-config notice.
+  // Custom model preview generation (Tripo generate_image) status + notice.
   const [isGeneratingModel, setIsGeneratingModel] = useState(false);
   const [modelGenNotice, setModelGenNotice] = useState("");
   // Ghost Mannequin studio: multi-view source images (front required), source
@@ -4536,7 +4536,7 @@ export default function Home() {
 
   /**
    * Generate a casting preview for the custom model draft via /api/models/generate
-   * (OpenAI gpt-image-1). Consumes one daily fitting (same plan gate as 2D) so
+   * (Tripo generate_image, Nano Banana 2). Consumes one daily fitting (same plan gate as 2D) so
    * image-provider usage stays inside the existing limits. Honest failure paths:
    * a missing provider key surfaces the server's needsApiKey message, never a
    * faked preview.
@@ -4631,8 +4631,8 @@ export default function Home() {
   }
 
   /**
-   * Run the ghost mannequin generation via /api/ghost/generate (OpenAI image
-   * edit). Counts as one daily fitting. Successful results also join the
+   * Run the ghost mannequin generation via /api/ghost/generate (Tripo
+   * generate_image edit). Counts as one daily fitting. Successful results also join the
    * standard generated-looks pipeline (gallery, persistence, expiry, sharing)
    * with mode "Ghost Mannequin".
    */

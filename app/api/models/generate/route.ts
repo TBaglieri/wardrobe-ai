@@ -1,18 +1,27 @@
 import { NextResponse } from "next/server";
 import { isDurableStorageConfigured } from "@/lib/supabase-admin";
 import { hostGeneratedImage, TTL_1_YEAR } from "@/lib/image-host";
+import {
+  describeTripoReason,
+  hasTripoApiKey,
+  TripoApiError,
+  TRIPO_KEY_SETUP_HINT,
+} from "@/lib/tripo-client";
+import { generateTripoImage } from "@/lib/tripo-image";
+import { resolveTripoTaskImageModel } from "@/lib/tripo-2d-config";
 
 export const runtime = "nodejs";
-// One OpenAI image generation + one storage upload — fits the serverless cap.
+// One Tripo generate_image task (~20-40s) + one storage upload.
 export const maxDuration = 60;
 
 /**
  * Custom AI model (fitting-model identity) preview generation.
  *
- * Provider: OpenAI `gpt-image-1` (the project already uses the OpenAI SDK +
- * OPENAI_API_KEY for the stylist route). Honest gating: if the key or storage
- * is missing we return a clear needsApiKey/needsStorage error — never a faked
- * success.
+ * Provider: Tripo `generate_image` (default Nano Banana 2 /
+ * gemini_3.1_flash_image_preview — override with TRIPO_MODEL_IMAGE_MODEL,
+ * cap-enforced). Bills Tripo API credits, never an OpenAI backend. Honest
+ * gating: if the key or storage is missing we return a clear
+ * needsApiKey/needsStorage error — never a faked success.
  */
 
 type ModelDetails = {
@@ -34,6 +43,9 @@ type RequestBody = {
   ownerId?: string;
 };
 
+const MODEL_NEGATIVE_PROMPT =
+  "text, watermark, logo, props, busy background, distorted anatomy, extra limbs, cropped body, cartoon, illustration, blurry";
+
 function buildModelPrompt(body: RequestBody): string {
   const d = body.details || {};
   const traits = [
@@ -52,20 +64,18 @@ function buildModelPrompt(body: RequestBody): string {
     `Styling direction: ${style}.`,
     "The model stands facing the camera, full body visible head to toe, neutral confident expression, wearing simple well-fitted neutral clothing (plain top and trousers) so outfits can be swapped later.",
     "Clean seamless studio background, soft professional lighting, realistic photography, sharp focus.",
-    "Avoid: text, watermarks, logos, props, busy background, distorted anatomy, extra limbs, cartoon, illustration.",
   ].join(" ");
 }
 
 function jsonError(message: string, status = 400, extra: Record<string, unknown> = {}) {
-  return NextResponse.json({ success: false, provider: "openai", message, ...extra }, { status });
+  return NextResponse.json({ success: false, provider: "tripo", message, ...extra }, { status });
 }
 
 export async function POST(request: Request) {
   try {
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) {
+    if (!hasTripoApiKey()) {
       return jsonError(
-        "Model preview generation is ready in the interface, but the image provider still needs to be connected. Add OPENAI_API_KEY to your environment.",
+        `Model preview generation is ready in the interface, but the image provider still needs to be connected. ${TRIPO_KEY_SETUP_HINT}`,
         400,
         { needsApiKey: true }
       );
@@ -81,26 +91,16 @@ export async function POST(request: Request) {
     const body = (await request.json()) as RequestBody;
     const prompt = buildModelPrompt(body);
 
-    const { default: OpenAI } = await import("openai");
-    const client = new OpenAI({ apiKey });
-    const model = process.env.OPENAI_IMAGE_MODEL?.trim() || "gpt-image-1";
-
-    const result = await client.images.generate({
-      model,
+    const model = resolveTripoTaskImageModel(process.env.TRIPO_MODEL_IMAGE_MODEL);
+    const result = await generateTripoImage({
       prompt,
-      size: "1024x1536",
-      quality:
-        (process.env.OPENAI_IMAGE_QUALITY?.trim() as "low" | "medium" | "high") || "medium",
-      n: 1,
+      negativePrompt: MODEL_NEGATIVE_PROMPT,
+      modelVersion: model.providerModelId,
+      label: "model casting preview",
     });
 
-    const b64 = result.data?.[0]?.b64_json;
-    if (!b64) {
-      throw new Error("The image provider did not return a model preview.");
-    }
-
     const owner = `${(body.ownerId || "anon").slice(0, 40)}-${Date.now().toString(36)}`;
-    const hosted = await hostGeneratedImage(Buffer.from(b64, "base64"), {
+    const hosted = await hostGeneratedImage(result.buffer, {
       ownerSegment: owner,
       type: "model-previews",
       extension: "png",
@@ -110,12 +110,19 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      provider: "openai",
+      provider: "tripo",
+      model: model.providerModelId,
       previewImageUrl: hosted.url,
       prompt,
       message: "Model preview generated.",
     });
   } catch (error) {
+    if (error instanceof TripoApiError) {
+      const hint = describeTripoReason(error.reason);
+      return jsonError(hint ? `${error.message} ${hint}` : error.message, 502, {
+        reason: error.reason,
+      });
+    }
     const message =
       error instanceof Error ? error.message : "Model preview generation failed.";
     return jsonError(message, 500);

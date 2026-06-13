@@ -93,10 +93,10 @@ export const DEFAULT_TRIPO_2D_MODEL_KEY: Tripo2DModelKey = "standard";
  * never silently bill for an expensive Pro model. Numbers are estimates — verify.
  */
 export const KNOWN_MODEL_CREDITS: Record<string, number> = {
-  "gemini_2.5_flash_image_preview": 3, // Nano Banana
+  "gemini_2.5_flash_image_preview": 3, // Nano Banana ("Fast & Consistent")
   "flux.1_kontext_pro": 4,
   "flux.1_dev": 2,
-  "gemini_3.1_flash_image_preview": 6, // estimate
+  "gemini_3.1_flash_image_preview": 6, // Nano Banana 2 ("Creative & Balanced") — estimate
   // Over the limit — must never be used as the default:
   "gemini_3_pro_image_preview": 24, // Nano Banana Pro
   "gpt_image_1.5": 20, // OpenAI-backed
@@ -104,6 +104,50 @@ export const KNOWN_MODEL_CREDITS: Record<string, number> = {
   gpt_4o: 20, // OpenAI-backed
   midjourney: 15,
 };
+
+// ── Single-image task models (Ghost Mannequin, AI model casting previews) ────
+// These features run one Tripo `generate_image` task per click. Default is
+// Nano Banana 2 (Gemini 3.1 Flash Image): the newest Tripo-native image model
+// under the 10-credit cap, with the strongest instruction-following for
+// image-to-image garment edits and the Gemini family's identity consistency
+// for casting portraits. NEVER falls back to an OpenAI-backed model — those
+// bill against OpenAI and die on its "billing hard limit".
+export const DEFAULT_TRIPO_TASK_IMAGE_MODEL = "gemini_3.1_flash_image_preview";
+
+const OPENAI_BACKED_MODELS = new Set(["gpt_4o", "gpt_image_1.5", "gpt_image_2"]);
+
+export type ResolvedTaskImageModel = {
+  providerModelId: string;
+  estimatedCreditsPerImage: number;
+  source: "default" | "env";
+};
+
+/**
+ * Resolve the model for a single-image Tripo task from an optional env
+ * override (e.g. TRIPO_GHOST_IMAGE_MODEL / TRIPO_MODEL_IMAGE_MODEL). Unknown,
+ * over-cap, or OpenAI-backed overrides are rejected in favor of the default —
+ * the same hard rules as the main 2D config.
+ */
+export function resolveTripoTaskImageModel(
+  envValue: string | undefined
+): ResolvedTaskImageModel {
+  const fallback: ResolvedTaskImageModel = {
+    providerModelId: DEFAULT_TRIPO_TASK_IMAGE_MODEL,
+    estimatedCreditsPerImage: KNOWN_MODEL_CREDITS[DEFAULT_TRIPO_TASK_IMAGE_MODEL] ?? 6,
+    source: "default",
+  };
+  const requested = envValue?.trim();
+  if (!requested || requested === DEFAULT_TRIPO_TASK_IMAGE_MODEL) return fallback;
+  const credits = KNOWN_MODEL_CREDITS[requested];
+  if (
+    credits === undefined ||
+    credits > MAX_CREDITS_PER_IMAGE ||
+    OPENAI_BACKED_MODELS.has(requested)
+  ) {
+    return fallback;
+  }
+  return { providerModelId: requested, estimatedCreditsPerImage: credits, source: "env" };
+}
 
 export type ResolvedTripo2DModel = Tripo2DModel & {
   /** Where the selection came from, for logging. */
