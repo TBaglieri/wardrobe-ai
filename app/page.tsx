@@ -2917,6 +2917,20 @@ export default function Home() {
     return () => window.clearInterval(interval);
   }, [activePage]);
 
+  // Each time the Models tab is opened, start every featured card on a random
+  // look (one of its 3). Clicking a card then advances its looks in order.
+  useEffect(() => {
+    if (activePage !== "models") return;
+    setModelOutfitIndex((current) => {
+      const next = { ...current };
+      for (const model of defaultAIModels) {
+        const total = model.outfitImages?.length || model.outfits?.length || 1;
+        if (total > 1) next[model.id] = Math.floor(Math.random() * total);
+      }
+      return next;
+    });
+  }, [activePage]);
+
   useEffect(() => {
     if (!isSupabaseConfigured || !authUser) return;
 
@@ -4518,20 +4532,16 @@ export default function Home() {
 
   // ----- AI Models: rotating outfits + custom preview generation -------------
 
-  /** Tap a featured card to restyle it: each click rolls a random look
-      (~33% per look with 3 looks), re-rolling the current one so the change is
-      always visible. Same person — only the outfit changes. */
+  /** Tap a featured card to advance its looks in order: 1 → 2 → 3 → 1.
+      Same person — only the outfit changes. (The starting look is randomized
+      each time the Models tab is opened; see the effect above.) */
   function cycleModelOutfit(model: AIModelPreset) {
     const total = Math.max(model.outfitImages?.length || 0, model.outfits?.length || 0);
     if (total < 2) return;
-    setModelOutfitIndex((current) => {
-      const previous = current[model.id] ?? 0;
-      let next = Math.floor(Math.random() * total);
-      while (next === previous) {
-        next = Math.floor(Math.random() * total);
-      }
-      return { ...current, [model.id]: next };
-    });
+    setModelOutfitIndex((current) => ({
+      ...current,
+      [model.id]: ((current[model.id] ?? 0) + 1) % total,
+    }));
   }
 
   /**
